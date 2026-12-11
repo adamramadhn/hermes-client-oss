@@ -1,0 +1,26 @@
+# K3: picu normalisasi ACL store lampiran Hermes saat isinya berubah (docs/t5-non-root.md K3).
+# Milik root, /etc/systemd/system/. Pasang: `systemctl enable --now hermes-media-acl.path`.
+#
+# PathChanged= (bukan PathModified=): systemd 259 (src/core/path.c) memasang inotify pada DIR dengan
+# IN_DELETE_SELF|IN_MOVE_SELF|IN_ATTRIB|IN_CLOSE_WRITE|IN_CREATE|IN_DELETE|IN_MOVED_FROM|IN_MOVED_TO
+# dan hanya event pada DIR sendiri yang dihitung. Pembuatan <64hex>/ (IN_CREATE) dan rename tmp-dir
+# ke dalam store (IN_MOVED_TO) memicunya. PathModified= hanya menambah IN_MODIFY (tulis isi berkas
+# langsung di DIR), yang tidak mengubah ACL dan tidak dipakai Hermes; tidak perlu.
+# Batas (diatasi service + timer): berkas yang ditulis ke <64hex>/ SETELAH dir itu dibuat tidak
+# terlihat watch DIR, dan watch dilepas selama service berjalan (path_enter_running → path_unwatch).
+#
+# TriggerLimit: watch dilepas selama service berjalan (≥ 3 dtk), jadi pemicu ≤ ~1 per 3 dtk dalam
+# operasi normal. Batas di bawah hanya kena bila service gagal seketika berulang-ulang; saat itu
+# path unit masuk failed (`systemctl is-failed hermes-media-acl.path`) dan timer tetap bekerja.
+[Unit]
+Description=K3: pantau store lampiran Hermes untuk normalisasi ACL hermes-pwa
+Documentation=https://github.com/adamramadhn/hermes-client/blob/main/docs/t5-non-root.md
+
+[Path]
+PathChanged=/root/.hermes/cache/documents/native-inputs
+Unit=hermes-media-acl.service
+TriggerLimitIntervalSec=60s
+TriggerLimitBurst=60
+
+[Install]
+WantedBy=paths.target

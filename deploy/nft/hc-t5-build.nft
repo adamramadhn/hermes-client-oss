@@ -1,0 +1,44 @@
+# T5 R1 opsi (a), usulan default: batasi tujuan LOKAL/PRIVAT user hermes-build (unit build hermes-client).
+# Dimuat oleh scripts/t5-nft-muat.sh (unit hc-t5-nft.service, persisten lintas reboot; drop-in build
+# ExecStartPre=+ tepat sebelum setiap build): berkas ini + isi set host_ephemeral dalam SATU transaksi
+# (`nft -c -f` dulu, lalu `nft -f`); idempoten (tabel dibuat ulang), tanpa jeda set kosong. Set =
+# listener host saat dimuat di 3940-3949 (asing) dan 32768-60999. Risiko sisa: listener host baru
+# SELAMA build (±5–15 menit) di rentang itu baru tertolak pada build berikutnya.
+#
+# Struktur (review #17 N1): chain hook `keluar` HANYA melompat ke `build` untuk paket bersoket milik
+# hermes-build; paket lain (tanpa soket pengguna: balasan ping, ICMP error, RST port tertutup, ACK
+# timewait, NDP; dan semua uid lain) jatuh ke policy accept dan tak pernah menyentuh aturan tolak.
+#
+# Untuk hermes-build:
+#   - internet publik (npm registry, Google Fonts saat `next build`): akhir chain `build` = kembali ke
+#     policy accept;
+#   - DNS ke stub resolver systemd-resolved 127.0.0.53 (UDP/TCP 53);
+#   - loopback hanya ke port uji 3940-3949 dan rentang ephemeral 32768-60999 (server uji; worker
+#     Turbopack: `createConnection({ host: '127.0.0.1', port })` ke listener acak proses Rust, port tak
+#     bisa dipatok; keputusan S6 opsi i), KECUALI listener host di set host_ephemeral.
+# Ditolak: semua alamat milik host lainnya (loopback port tetap, IP host sendiri untuk listener
+# 0.0.0.0/[::], bridge docker br-*), jaringan privat (10/8, 172.16/12, 192.168/16, CGNAT 100.64/10,
+# fc00::/7), link-local (169.254/16 termasuk metadata penyedia cloud 169.254.169.254, fe80::/10). TCP dan UDP.
+table inet hc_t5_build
+delete table inet hc_t5_build
+table inet hc_t5_build {
+	set host_ephemeral {
+		type inet_service
+	}
+
+	chain build {
+		ip daddr 127.0.0.53 meta l4proto { tcp, udp } th dport 53 accept
+		ip daddr 127.0.0.0/8 tcp dport @host_ephemeral reject with tcp reset
+		ip6 daddr ::1 tcp dport @host_ephemeral reject with tcp reset
+		ip daddr 127.0.0.0/8 tcp dport { 3940-3949, 32768-60999 } accept
+		ip6 daddr ::1 tcp dport { 3940-3949, 32768-60999 } accept
+		fib daddr type local reject
+		ip daddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10 } reject
+		ip6 daddr { fc00::/7, fe80::/10 } reject
+	}
+
+	chain keluar {
+		type filter hook output priority 0; policy accept;
+		meta skuid "hermes-build" jump build
+	}
+}

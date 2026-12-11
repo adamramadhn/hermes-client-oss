@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Shim journalctl (uji). HC_TEST_FAIL "journalctl:<n>" → gagal.
+. "$(dirname "$0")/_common.sh"
+n=$(hc_count journalctl)
+if hc_fail_if journalctl "$n"; then echo "Failed to search journal (disengaja)" >&2; exit 1; fi
+echo "baris lain yang tidak relevan"
+echo "[ledger-push] pemantau aktif (pemegang lock) [shim]"

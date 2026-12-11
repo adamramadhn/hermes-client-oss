@@ -1,0 +1,21 @@
+const RE_TAK_TAMPAK =
+  /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\p{Cs}\p{M}\p{Co}\p{Cn}]|(?! )\p{Zs}/gu;
+const keEscape = (c: string) =>
+  `\\u{${(c.codePointAt(0) as number).toString(16).toUpperCase().padStart(4, "0")}}`;
+export const tampil = (s: string): string => s.replace(RE_TAK_TAMPAK, keEscape);
+const kutipMentah = (s: string) => s.replace(/[\\"]/g, (c) => `\\${c}`);
+const RE_BLOK_RTL = String.raw`[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF\u{10800}-\u{10FFF}\u{1E800}-\u{1EFFF}]`;
+const RE_BUKAN_IZIN_KUTIP = new RegExp(
+  [
+    String.raw`[^\x20-\x7E\p{Lu}\p{Ll}\p{Lt}\p{Lo}\p{N}]`,
+    String.raw`\p{Default_Ignorable_Code_Point}`,
+    String.raw`[\u01C0-\u01C3]`,
+    RE_BLOK_RTL,
+  ].join("|"),
+  "gu",
+);
+export const kutip = (s: string): string =>
+  `"${kutipMentah(s).replace(RE_BUKAN_IZIN_KUTIP, keEscape)}"`;
+const RE_BUKAN_ASCII_CETAK = /[^\x20-\x7E]/gu;
+export const kutipPath = (p: string): string =>
+  `"${kutipMentah(p).replace(RE_BUKAN_ASCII_CETAK, keEscape)}"`;

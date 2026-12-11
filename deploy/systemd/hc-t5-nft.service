@@ -1,0 +1,27 @@
+# T5 R1 opsi (a): aturan nftables user hermes-build, persisten lintas reboot (docs/t5-non-root.md "R1").
+# Milik root, /etc/systemd/system/. Pasang: `systemctl enable --now hc-t5-nft`; lepas:
+# `systemctl disable --now hc-t5-nft` (ExecStop menghapus tabel).
+# Menyegarkan set host_ephemeral: `systemctl reload-or-restart hc-t5-nft` (ExecReload = pemuat, satu
+# transaksi atomik; bila gagal, aturan lama tetap utuh). JANGAN `restart` untuk menyegarkan: restart
+# menjalankan ExecStop dulu (tabel terhapus) sehingga muat ulang yang gagal meninggalkan tanpa aturan.
+# PartOf=nftables.service: bila nftables.service di-restart/dihentikan (mis. `flush ruleset`), unit ini
+# ikut di-restart/dihentikan sehingga keadaannya mengikuti ruleset sungguhan.
+[Unit]
+Description=T5: nftables untuk user hermes-build (tujuan lokal/privat ditolak)
+Documentation=https://github.com/adamramadhn/hermes-client/blob/main/docs/t5-non-root.md
+After=network-online.target nftables.service
+Wants=network-online.target
+PartOf=nftables.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/lib/hermes-client/t5-nft-muat.sh /usr/local/lib/hermes-client/hc-t5-build.nft
+ExecReload=/usr/local/lib/hermes-client/t5-nft-muat.sh /usr/local/lib/hermes-client/hc-t5-build.nft
+ExecStop=-/usr/sbin/nft delete table inet hc_t5_build
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

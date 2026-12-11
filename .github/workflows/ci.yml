@@ -1,0 +1,29 @@
+name: CI
+# push hanya ke main: head PR cukup punya SATU run (pull_request). Gerbang Seneschal
+# (M2a3, Z3) menolak nama job wajib ganda (run push + pull_request untuk SHA yang sama).
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # 22 = node yang membangun & menguji di VPS (/usr/bin/node, salinan build);
+        # 26 = runtime service hermes-pwa di produksi. Lihat docs/ledger.md "Uji".
+        node-version: [22, 26]
+    name: check (node ${{ matrix.node-version }})
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "${{ matrix.node-version }}", cache: npm }
+      - run: node -v && npm -v
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test

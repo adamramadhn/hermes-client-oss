@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Shim mv: titik SIGKILL / kegagalan untuk uji deploy-swap. Meneruskan ke mv asli;
+# bila mv asli tidak punya --exchange (coreutils < 9.5, mis. runner CI), tukar atomik
+# dikerjakan lewat renameat2(RENAME_EXCHANGE) dengan python3 (HC_TEST_PY_EXCHANGE=1 memaksanya).
+. "$(dirname "$0")/_common.sh"
+REAL=/usr/bin/mv; [ -x "$REAL" ] || REAL=/bin/mv
+args=" $* "; last="${*: -1}"; kind=""
+if [ "$*" = "--help" ]; then
+  out="$("$REAL" --help)"; printf '%s\n' "$out"
+  case "$out" in *--exchange*) ;; *) echo "  --exchange   (shim uji: renameat2)";; esac
+  exit 0
+fi
+if [[ "$args" == *" --exchange "* ]]; then
+  if [[ "$args" == *".staging "* ]]; then kind=mv-rotate
+  elif [[ "$last" == */.next ]]; then kind=mv-exchange-next
+  elif [[ "$last" == */node_modules ]]; then kind=mv-exchange-nm
+  else kind=mv-exchange-other; fi
+elif [[ "$args" == *".staging "* ]] && [[ "$last" != */.next ]] && [[ "$last" != */node_modules ]]; then kind=mv-rotate
+elif [[ "$last" == */.next ]]; then kind=mv-move-next
+elif [[ "$last" == */node_modules ]]; then kind=mv-move-nm
+fi
+if [ -n "$kind" ]; then
+  n=$(hc_count "$kind")
+  hc_kill_if pre "$kind" "$n"
+  if hc_fail_if "$kind" "$n"; then echo "mv: gagal (disengaja, $kind ke-$n)" >&2; exit 1; fi
+fi
+real_help="$("$REAL" --help 2>/dev/null)"
+if [[ "$args" == *" --exchange "* ]] && { [ -n "${HC_TEST_PY_EXCHANGE:-}" ] || [[ "$real_help" != *--exchange* ]]; }; then
+  a="${*: -2:1}"
+  python3 -I -c 'import ctypes,os,sys
+libc=ctypes.CDLL(None,use_errno=True)
+r=libc.renameat2(-100,os.fsencode(sys.argv[1]),-100,os.fsencode(sys.argv[2]),2)
+sys.exit(0 if r==0 else (print("mv: renameat2:",os.strerror(ctypes.get_errno()),file=sys.stderr) or 1))' "$a" "$last"
+  rc=$?
+else
+  "$REAL" "$@"; rc=$?
+fi
+[ -n "$kind" ] && hc_kill_if post "$kind" "$n"
+exit $rc

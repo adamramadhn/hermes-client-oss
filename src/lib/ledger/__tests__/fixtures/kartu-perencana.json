@@ -1,0 +1,87 @@
+{
+  "spec": {
+    "id": "APR-1",
+    "project": "PRJ-1",
+    "task": "T-1",
+    "jenis": "spec",
+    "kartu": {
+      "keputusan": "Setujui spesifikasi T-1?",
+      "konteks": "Perencana (sesi terpisah, sandbox slot plan) menyusun rencana dari permintaan pemilik. Kriteria dan rincian di bawah adalah data perencana yang sudah divalidasi daemon dan ditampilkan ber-escape.\n\nKriteria penerimaan:\nKP-1: fitur ada\n\nRencana perencana (DATA agent, di-escape; sesi 56c2653f-eb0d-43ea-9d42-9091ffd61c89, basis 052b73e66330):\nJudul: \"Tambah fitur\" ⚠ cakupan mungkin menyentuh area sensitif\nRingkasan:\n  > fitur baru di src",
+      "dampak": "Setuju: task induk dan anak boleh lanjut ke desain/kontrak; anak mewarisi spec ini selama tercantum di snapshot kontrak. Tolak: task tertahan.",
+      "kriteria": [
+        "fitur ada"
+      ],
+      "rencana": {
+        "judul": "Tambah fitur",
+        "ringkasan": "fitur baru di src",
+        "sensitif": true,
+        "anak": []
+      },
+      "bukti_rencana": {
+        "hash_brief": "34c674fc51c118f7eae005835f4fed053058dc8092913ec88e961a5e1c75d909",
+        "hash_skema": "bd245a16eba5ab7e7131451ea754f7ace5a4b719a17a4c3f613439efc744d863",
+        "basis": "052b73e663301ac0393390efc781a5baae0b9684",
+        "sesi": "56c2653f-eb0d-43ea-9d42-9091ffd61c89"
+      }
+    },
+    "status": "waiting",
+    "keputusan": null,
+    "catatan": null,
+    "pending": null,
+    "gerbang": null,
+    "dibuat": "2026-12-10T02:04:40.788Z",
+    "diputuskan": null,
+    "diputuskan_oleh": null,
+    "anak": null,
+    "dibuat_peran": "system",
+    "digantikan_oleh": null,
+    "versi": "871abb981b8caa71"
+  },
+  "kontrak": {
+    "id": "APR-2",
+    "project": "PRJ-1",
+    "task": "T-1",
+    "jenis": "kontrak",
+    "kartu": {
+      "keputusan": "Setujui kontrak (cakupan) T-1?",
+      "konteks": "Cakupan berkas dan batas baris per task dari rencana perencana (glob tervalidasi daemon). Diff di luar cakupan atau di atas batas memerlukan approval kontrak baru.\n\nCakupan: \"src/**\", \"packages/fitur/**\" (maks 200 baris di luar lockfile/tes)",
+      "dampak": "Setuju: pekerja boleh membangun dalam cakupan ini; anak di snapshot mewarisi spec + kontrak. Cakupan sensitif tetap memerlukan approval sensitif per SHA.",
+      "cakupan": {
+        "berkas": [
+          "src/**",
+          "packages/fitur/**"
+        ],
+        "maks_baris": 200
+      }
+    },
+    "status": "waiting",
+    "keputusan": null,
+    "catatan": null,
+    "pending": null,
+    "gerbang": null,
+    "dibuat": "2026-12-10T02:04:40.791Z",
+    "diputuskan": null,
+    "diputuskan_oleh": null,
+    "anak": [],
+    "dibuat_peran": "system",
+    "digantikan_oleh": null,
+    "versi": "4f7d5fdc58f0be41"
+  },
+  "task": {
+    "id": "T-1",
+    "project": "PRJ-1",
+    "judul": "Tambah fitur",
+    "repo": "adamramadhn/seneschal",
+    "status": "blocked",
+    "resume_status": "spec",
+    "alasan_blocked": [
+      "APR-1 (spec) menunggu keputusan",
+      "APR-2 (kontrak) menunggu keputusan"
+    ],
+    "dibuat": "2026-12-10T02:04:40.786Z",
+    "diperbarui": "2026-12-10T02:04:40.791Z",
+    "induk": null,
+    "warisan_dicabut": false,
+    "depends_on": []
+  }
+}

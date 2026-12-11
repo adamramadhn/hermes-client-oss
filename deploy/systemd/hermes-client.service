@@ -1,0 +1,101 @@
+# PWA hermes-client (Next.js) sebagai user sistem NON-ROOT `hermes-pwa` (T5; seneschal
+# docs/fase-3-orkestrator.md §10.3 T5, A1–A3). Menggantikan unit user root `hermes-pwa.service`
+# (`systemctl --user`). Milik root, dipasang di /etc/systemd/system/ (docs/t5-non-root.md).
+#
+# - User tetap (bukan DynamicUser): uid hermes-pwa = `uidPwa` daemon Seneschal (A1) dan grup
+#   pribadinya = grup direktori socket /run/seneschal/pwa (A2). cgroup unit ini =
+#   /system.slice/hermes-client.service (`cgroupPwa`, A3).
+# - Port tetap 127.0.0.1:3900 (> 1024, tanpa kapabilitas): nginx, sertifikat, dan
+#   pemantau push tidak berubah.
+# - Rahasia: EnvironmentFile= milik root:root 0600, dibaca PID 1 SEBELUM hak dijatuhkan. Proses PWA
+#   tidak bisa membaca berkasnya (viewer /api/artifact membaca path apa pun yang terbaca uid PWA,
+#   jadi berkas 0640 root:hermes-pwa atau LoadCredential= di /run/credentials akan terbaca lewat
+#   viewer itu). Nilai hanya ada di env proses, seperti sekarang.
+# - Kode di /opt/hermes-client milik root dan read-only (ProtectSystem=strict): `next start` tidak
+#   menulis apa pun ke .next (diuji: pohon read-only, HOME tidak ada → semua rute 200). Satu-satunya
+#   tempat tulis = StateDirectory /var/lib/hermes-pwa (vault: langganan push, status/lock pemantau
+#   ledger, link T3, rahasia /api/vault) lewat HERMES_HOME.
+[Unit]
+Description=Hermes PWA (hermes-client, Next.js :3900) sebagai hermes-pwa
+Documentation=https://github.com/adamramadhn/hermes-client/blob/main/docs/t5-non-root.md
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+User=hermes-pwa
+Group=hermes-pwa
+WorkingDirectory=/opt/hermes-client
+EnvironmentFile=/etc/hermes-client/env
+Environment=NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 HERMES_HOME=/var/lib/hermes-pwa HOME=/var/lib/hermes-pwa
+# Eksplisit, bukan bawaan kode (bawaan = tata letak unit root lama): state T3 milik root tak terjangkau →
+# /api/gw/t3/status tidak menjalankan apa pun; media = TARGET bind read-only di /opt (lihat di bawah).
+Environment=T3_STATUS=off HERMES_MEDIA_ROOT=/opt/hermes-media
+# Node runtime produksi (Node 26, CI matrix): symlink milik root yang dibuat saat migrasi ke biner
+# yang dipakai unit lama. Target harus di bawah /usr atau /opt/node-26 (di-bind di bawah).
+ExecStart=/usr/local/lib/hermes-client/node /opt/hermes-client/node_modules/next/dist/bin/next start -p 3900 -H 127.0.0.1
+Restart=always
+RestartSec=3
+TimeoutStopSec=20
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=hermes-client
+UMask=0077
+LimitCORE=0
+MemoryHigh=1G
+MemoryMax=1536M
+TasksMax=256
+
+StateDirectory=hermes-pwa
+StateDirectoryMode=0700
+
+NoNewPrivileges=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+# tmpfs: /root, /home, /run/user kosong dan tertutup (tmpfs /root mode 0700 milik root, tidak bisa
+# ditraverse hermes-pwa). Karena itu tidak ada bind yang targetnya di bawah /root: media di-bind ke /opt.
+ProtectHome=tmpfs
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateIPC=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+RemoveIPC=yes
+# AF_UNIX: socket daemon Seneschal (A2, M6); AF_INET/6: gateway Hermes, Cairn, push, JWKS CF, LLM;
+# AF_NETLINK: getifaddrs/AI_ADDRCONFIG (sama dengan seneschal-egress).
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+# JIT V8 butuh halaman W→X.
+MemoryDenyWriteExecute=no
+# Metadata cloud (169.254.169.254) dan multicast tidak pernah dibutuhkan PWA.
+IPAddressDeny=link-local multicast
+
+# /opt = allowlist: hanya kode PWA, runtime Node, dan media lampiran; aplikasi lain di /opt tidak
+# terlihat. Titik mount bind dibuat systemd di tmpfs ini (0755, seperti /opt/hermes-client).
+TemporaryFileSystem=/opt:ro
+BindReadOnlyPaths=/opt/hermes-client
+BindReadOnlyPaths=-/opt/node-26
+# Gambar lampiran sesi Hermes (/api/gw/media, HERMES_MEDIA_ROOT di atas). Sumber di /root host di-bind
+# oleh PID 1 (root) ke /opt/hermes-media; BUKAN ke path aslinya di /root, karena di namespace unit /root
+# adalah tmpfs 0700 (ProtectHome=tmpfs) sehingga bind di bawahnya tak pernah terjangkau hermes-pwa
+# (diamati di produksi: Permission denied). Hanya direktori ini dari /root yang terlihat; berkas dan
+# subdirektorinya harus terbaca hermes-pwa lewat ACL (K3, docs/t5-non-root.md).
+BindReadOnlyPaths=-/root/.hermes/cache/documents/native-inputs:/opt/hermes-media
+InaccessiblePaths=-/etc/hermes-client -/etc/cairn -/etc/seneschal -/etc/seneschal-sesi -/etc/credstore -/etc/credstore.encrypted -/etc/letsencrypt -/etc/ssh -/etc/sudoers.d
+InaccessiblePaths=-/var/lib/hermes-build -/var/cache/hermes-build -/var/lib/hermes-client -/var/lib/cairn -/var/lib/seneschal -/var/spool/seneschal -/var/log/seneschal -/srv
+
+[Install]
+WantedBy=multi-user.target

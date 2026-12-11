@@ -1,0 +1,73 @@
+# Build hermes-client sebagai user NON-ROOT `hermes-build` (T5). Instance = rev 40 hex, mis.
+# `systemctl start hermes-client-build@<rev>.service` (dijalankan root lewat scripts/hc-siapkan.sh,
+# yang lalu mengarantina, memeriksa, dan meng-chown hasilnya). Milik root, /etc/systemd/system/.
+#
+# hermes-build tidak punya rahasia produksi: /etc/hermes-client, vault PWA, dan direktori live/slot
+# tidak terlihat. Yang terbaca hanya mirror git milik root (/var/lib/hermes-client/src.git, grup
+# hermes-build). Kode repo (tes, next.config.ts, prerender) BERJALAN di unit ini, jadi unit ini
+# diperlakukan sama tidak tepercayanya dengan kode itu.
+#
+# Jaringan: npm registry dan Google Fonts (next/font/google saat `next build`) butuh internet, dan
+# tes + worker PostCSS Turbopack butuh loopback, jadi PrivateNetwork tidak bisa dipakai. Ditolak:
+# link-local (metadata cloud), multicast, jaringan privat. Sisa: loopback host terjangkau (lihat
+# docs/t5-non-root.md "Risiko sisa"; MG menutup /api/gw/* tanpa JWT).
+[Unit]
+Description=Build hermes-client %i sebagai hermes-build (T5)
+Documentation=https://github.com/adamramadhn/hermes-client/blob/main/docs/t5-non-root.md
+
+[Service]
+Type=oneshot
+User=hermes-build
+Group=hermes-build
+StateDirectory=hermes-build
+StateDirectoryMode=0700
+CacheDirectory=hermes-build
+CacheDirectoryMode=0700
+WorkingDirectory=/var/lib/hermes-build
+Environment=HOME=/var/lib/hermes-build HC_BUILD_STATE=/var/lib/hermes-build HC_SRC_REPO=/var/lib/hermes-client/src.git
+Environment=npm_config_cache=/var/cache/hermes-build/npm npm_config_update_notifier=false CI=1 NEXT_TELEMETRY_DISABLED=1
+ExecStart=/usr/local/lib/hermes-client/hc-build.sh %i
+TimeoutStartSec=45min
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=hermes-client-build
+UMask=0022
+LimitCORE=0
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+MemoryMax=4G
+TasksMax=1024
+KillMode=control-group
+
+NoNewPrivileges=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateIPC=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+RemoveIPC=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=no
+IPAddressDeny=link-local multicast 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 fc00::/7
+
+# Tidak ada yang dibutuhkan dari /opt (build memakai /usr/bin/node, Node 22).
+TemporaryFileSystem=/opt:ro
+InaccessiblePaths=-/etc/hermes-client -/etc/cairn -/etc/seneschal -/etc/seneschal-sesi -/etc/credstore -/etc/credstore.encrypted -/etc/letsencrypt -/etc/ssh -/etc/sudoers.d
+InaccessiblePaths=-/var/lib/hermes-pwa -/var/lib/cairn -/var/lib/seneschal -/var/spool/seneschal -/var/log/seneschal -/srv

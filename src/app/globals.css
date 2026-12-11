@@ -1,0 +1,573 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* ------------------------------------------------------------------ */
+/* Hermes design tokens. Gelap (default) = the approved dark palette on */
+/* :root, html carries .dark. Terang = html[data-mode="light"] (and no  */
+/* .dark), which overrides the PALETTE only; the shadcn mapping below    */
+/* resolves against whichever palette is active. .scheme-dark re-scopes */
+/* a subtree to the dark set (shiki code blocks: fixed dark colours).   */
+/* ------------------------------------------------------------------ */
+:root,
+.scheme-dark {
+  /* Surfaces */
+  --canvas: #0a0a0b;
+  --surface-1: #121214;
+  --surface-2: #1a1a1d;
+  --surface-3: #232327;
+  --code-bg: #0e0e10;
+
+  /* Lines */
+  --border: #2a2a2f;
+  --border-strong: #3a3a40;
+
+  /* Type */
+  --text-primary: #f4f4f5;
+  --text-secondary: #a1a1aa;
+  --text-tertiary: #8a8a93;
+
+  /* Brand accent */
+  --accent-brand: #ff7a1a;
+  --accent-hover: #ff9142;
+  --accent-muted: #3a2312;
+  --on-accent: #1a0d03;
+  /* Orange as TEXT/ICON (links, active labels). Same as the fills in
+     Gelap; Terang darkens them to pass AA on paper. */
+  --accent-ink: #ff7a1a;
+  --accent-link: #ff9142;
+
+  /* Status */
+  --status-working: #3b9eff;
+  --status-approval: #f5c542;
+  --status-error: #f0525c;
+  --status-connected: #34d399;
+
+  /* Code syntax (from the design's code block) */
+  --code-keyword: #ff9142;
+  --code-keyword-2: #c792ea;
+  --code-fn: #7cb7ff;
+  --code-default: #d4d4d8;
+  --code-string: #34d399;
+  --code-comment: #9a9aa3;
+  --code-inline-bg: #1c1c1f;
+
+  /* Tema piksel hard shadows (no blur) */
+  --px-drop: rgb(0 0 0 / 0.55);
+  --px-title-shadow: rgb(0 0 0 / 0.5);
+  --px-label-shadow: rgb(0 0 0 / 0.6);
+  --px-value-shadow: rgb(0 0 0 / 0.55);
+
+  /* Beranda hero sky (per period) + ground; greeting drop shadow */
+  --sky-pagi: linear-gradient(180deg, #1a2234 0%, #2a2119 100%);
+  --sky-siang: linear-gradient(180deg, #14243a 0%, #1a1d24 100%);
+  --sky-sore: linear-gradient(180deg, #2b1a17 0%, #3a2312 100%);
+  --sky-malam: linear-gradient(180deg, #0c1122 0%, #141420 100%);
+  --hero-ground: var(--surface-1);
+  --hero-greet-shadow: rgb(0 0 0 / 0.45);
+
+  /* 8-bit canvas backgrounds (see "Latar 8-bit" below). Gelap: barely
+     there, 2-4% over the canvas, so the chat never loses contrast. */
+  --tex-dot: #111113;
+  --scene-dot: #131316;
+  --scene-sky: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60' width='60' height='60' shape-rendering='crispEdges'%3E%3Cpath fill='%23141418' d='M23 3h1v1h-1zM55 5h1v1h-1zM4 6h1v1h-1zM36 7h1v1h-1zM35 8h1v1h-1zM37 8h1v1h-1zM36 9h1v1h-1zM41 11h1v1h-1zM12 22h1v1h-1zM52 23h1v1h-1zM51 24h1v1h-1zM53 24h1v1h-1zM52 25h1v1h-1zM33 27h1v1h-1zM9 30h1v1h-1zM8 31h1v1h-1zM10 31h1v1h-1zM9 32h1v1h-1zM50 34h1v1h-1zM31 39h1v1h-1zM30 40h1v1h-1zM32 40h1v1h-1zM7 41h1v1h-1zM31 41h1v1h-1zM58 45h1v1h-1zM27 47h1v1h-1zM45 52h1v1h-1zM17 57h1v1h-1z'/%3E%3Cpath fill='%231B1B21' d='M36 8h1v1h-1zM52 24h1v1h-1zM9 31h1v1h-1zM31 40h1v1h-1z'/%3E%3C/svg%3E");
+  --scene-sky-size: 240px 240px;
+  --scene-sky-repeat: repeat;
+  --scene-sky-pos: 0 0;
+  --scene-hills: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 18' width='80' height='18' shape-rendering='crispEdges'%3E%3Cpath fill='%230F0F12' d='M16 4h1v1h-1zM18 4h1v1h-1zM20 4h1v1h-1zM22 4h1v1h-1zM24 4h1v1h-1zM26 4h1v1h-1zM28 4h1v1h-1zM11 5h1v1h-1zM13 5h1v1h-1zM15 5h1v1h-1zM17 5h1v1h-1zM19 5h1v1h-1zM21 5h1v1h-1zM23 5h1v1h-1zM25 5h1v1h-1zM27 5h1v1h-1zM29 5h1v1h-1zM31 5h1v1h-1zM33 5h1v1h-1zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h1v1h-1zM16 6h13v1h-13zM30 6h1v1h-1zM32 6h1v1h-1zM34 6h1v1h-1zM36 6h1v1h-1zM5 7h1v1h-1zM7 7h1v1h-1zM9 7h1v1h-1zM11 7h23v1h-23zM35 7h1v1h-1zM37 7h1v1h-1zM39 7h1v1h-1zM2 8h1v1h-1zM4 8h1v1h-1zM6 8h33v1h-33zM40 8h1v1h-1zM42 8h1v1h-1zM1 9h1v1h-1zM3 9h39v1h-39zM43 9h1v1h-1zM45 9h1v1h-1zM79 9h1v1h-1zM0 10h17v1h-17zM24 10h21v1h-21zM46 10h1v1h-1zM48 10h1v1h-1zM50 10h1v1h-1zM74 10h1v1h-1zM76 10h1v1h-1zM78 10h1v1h-1zM0 11h14v1h-14zM27 11h21v1h-21zM49 11h1v1h-1zM51 11h1v1h-1zM53 11h1v1h-1zM69 11h1v1h-1zM71 11h1v1h-1zM73 11h1v1h-1zM75 11h1v1h-1zM77 11h3v1h-3zM0 12h12v1h-12zM29 12h22v1h-22zM70 12h1v1h-1zM72 12h1v1h-1zM74 12h6v1h-6zM0 13h9v1h-9zM32 13h17v1h-17zM72 13h8v1h-8zM0 14h7v1h-7zM34 14h13v1h-13zM74 14h6v1h-6zM0 15h4v1h-4zM37 15h7v1h-7zM77 15h3v1h-3z'/%3E%3Cpath fill='%2317171C' d='M17 10h7v1h-7zM57 10h7v1h-7zM14 11h3v1h-3zM24 11h3v1h-3zM54 11h3v1h-3zM64 11h3v1h-3zM12 12h2v1h-2zM27 12h2v1h-2zM52 12h2v1h-2zM67 12h2v1h-2zM9 13h3v1h-3zM29 13h3v1h-3zM49 13h3v1h-3zM69 13h3v1h-3zM7 14h2v1h-2zM32 14h2v1h-2zM47 14h2v1h-2zM72 14h2v1h-2zM4 15h3v1h-3zM34 15h3v1h-3zM44 15h3v1h-3zM74 15h3v1h-3zM0 16h4v1h-4zM37 16h7v1h-7zM77 16h3v1h-3z'/%3E%3Cpath fill='%23121216' d='M17 11h7v1h-7zM57 11h7v1h-7zM14 12h13v1h-13zM54 12h13v1h-13zM12 13h17v1h-17zM52 13h17v1h-17zM9 14h23v1h-23zM49 14h23v1h-23zM7 15h27v1h-27zM47 15h27v1h-27zM4 16h33v1h-33zM44 16h33v1h-33zM0 17h80v1h-80z'/%3E%3C/svg%3E");
+
+  --radius: 0.625rem;
+
+  /* shadcn variable mapping (dark-only) */
+  --background: var(--canvas);
+  --foreground: var(--text-primary);
+  --card: var(--surface-1);
+  --card-foreground: var(--text-primary);
+  --popover: var(--surface-2);
+  --popover-foreground: var(--text-primary);
+  --primary: var(--accent-brand);
+  --primary-foreground: var(--on-accent);
+  --secondary: var(--surface-3);
+  --secondary-foreground: var(--text-primary);
+  --muted: var(--surface-3);
+  --muted-foreground: var(--text-secondary);
+  --accent: var(--surface-3);
+  --accent-foreground: var(--text-primary);
+  --destructive: var(--status-error);
+  --destructive-foreground: var(--text-primary);
+  --input: var(--border-strong);
+  --ring: var(--accent-brand);
+  --chart-1: var(--accent-brand);
+  --chart-2: var(--status-working);
+  --chart-3: var(--status-approval);
+  --chart-4: var(--status-connected);
+  --chart-5: var(--status-error);
+  --sidebar: var(--surface-1);
+  --sidebar-foreground: var(--text-primary);
+  --sidebar-primary: var(--accent-brand);
+  --sidebar-primary-foreground: var(--on-accent);
+  --sidebar-accent: var(--surface-3);
+  --sidebar-accent-foreground: var(--text-primary);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--accent-brand);
+}
+
+/* A dark-scoped subtree keeps dark text + native controls in Terang. */
+.scheme-dark {
+  color: var(--text-primary);
+  color-scheme: dark;
+}
+
+/* Terang: warm paper from the mascot's world (cream, not cold white),
+   brand orange #FF7A1A kept for fills. Every text tone measured >= 4.5:1
+   on canvas and surface-1/2/3 (secondary/tertiary/status/accent-ink too). */
+:root[data-mode="light"] {
+  color-scheme: light;
+
+  --canvas: #f8f0e1;
+  --surface-1: #fffaf1;
+  --surface-2: #f0e3cc;
+  --surface-3: #e8d7ba;
+  --code-bg: #f4eada;
+
+  --border: #e3d3b6;
+  --border-strong: #cbb592;
+
+  --text-primary: #2b1a0b;
+  --text-secondary: #5c4430;
+  --text-tertiary: #6a5139;
+
+  --accent-brand: #ff7a1a;
+  --accent-hover: #ff9142;
+  --accent-muted: #ffe2c6;
+  --on-accent: #1a0d03;
+  --accent-ink: #9a4004;
+  --accent-link: #973e04;
+
+  --status-working: #175ca8;
+  --status-approval: #745100;
+  --status-error: #ae202b;
+  --status-connected: #0f6747;
+
+  --code-keyword: #9a4004;
+  --code-keyword-2: #6c32a0;
+  --code-fn: #1858a3;
+  --code-default: #3a2a1c;
+  --code-string: #0f6747;
+  --code-comment: #645545;
+  --code-inline-bg: #efe2cb;
+
+  --px-drop: rgb(124 88 46 / 0.35);
+  --px-title-shadow: rgb(255 122 26 / 0.22);
+  --px-label-shadow: rgb(255 122 26 / 0.18);
+  --px-value-shadow: rgb(255 122 26 / 0.22);
+
+  /* Bright 8-bit skies: flat bands with hard stops, no smooth blend. */
+  --sky-pagi: linear-gradient(180deg, #cde6f4 0 34%, #e2eeee 34% 67%, #f9e2c2 67%);
+  --sky-siang: linear-gradient(180deg, #a9d7f2 0 34%, #bfe2f5 34% 67%, #d6edf7 67%);
+  --sky-sore: linear-gradient(180deg, #ffc892 0 34%, #ffd8ac 34% 67%, #fce7cb 67%);
+  --sky-malam: linear-gradient(180deg, #cac5ec 0 34%, #d9d4f1 34% 67%, #e8e2f3 67%);
+  --hero-ground: #9cc46e;
+  --hero-greet-shadow: rgb(255 250 240 / 0.85);
+
+  --tex-dot: #ecdfc7;
+  --scene-dot: #eadcc2;
+  --scene-sky: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 40' width='120' height='40' shape-rendering='crispEdges'%3E%3Cpath fill='%23FFFCF4' d='M15 5h4v1h-4zM13 6h8v1h-8zM9 7h13v1h-13zM23 7h3v1h-3zM8 8h20v1h-20zM7 9h22v1h-22zM6 10h24v1h-24zM8 11h20v1h-20zM76 20h4v1h-4zM74 21h8v1h-8zM83 21h2v1h-2zM73 22h13v1h-13zM72 23h14v1h-14zM73 24h12v1h-12z'/%3E%3Cpath fill='%23EADCC1' d='M6 11h2v1h-2zM28 11h2v1h-2zM8 12h20v1h-20zM72 24h1v1h-1zM85 24h1v1h-1zM73 25h12v1h-12z'/%3E%3C/svg%3E");
+  --scene-sky-size: 480px 160px;
+  --scene-sky-repeat: repeat-x;
+  --scene-sky-pos: -40px 12px;
+  --scene-hills: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 18' width='80' height='18' shape-rendering='crispEdges'%3E%3Cpath fill='%23EDE0C4' d='M16 4h1v1h-1zM18 4h1v1h-1zM20 4h1v1h-1zM22 4h1v1h-1zM24 4h1v1h-1zM26 4h1v1h-1zM28 4h1v1h-1zM11 5h1v1h-1zM13 5h1v1h-1zM15 5h1v1h-1zM17 5h1v1h-1zM19 5h1v1h-1zM21 5h1v1h-1zM23 5h1v1h-1zM25 5h1v1h-1zM27 5h1v1h-1zM29 5h1v1h-1zM31 5h1v1h-1zM33 5h1v1h-1zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h1v1h-1zM16 6h13v1h-13zM30 6h1v1h-1zM32 6h1v1h-1zM34 6h1v1h-1zM36 6h1v1h-1zM5 7h1v1h-1zM7 7h1v1h-1zM9 7h1v1h-1zM11 7h23v1h-23zM35 7h1v1h-1zM37 7h1v1h-1zM39 7h1v1h-1zM2 8h1v1h-1zM4 8h1v1h-1zM6 8h33v1h-33zM40 8h1v1h-1zM42 8h1v1h-1zM1 9h1v1h-1zM3 9h39v1h-39zM43 9h1v1h-1zM45 9h1v1h-1zM79 9h1v1h-1zM0 10h17v1h-17zM24 10h21v1h-21zM46 10h1v1h-1zM48 10h1v1h-1zM50 10h1v1h-1zM74 10h1v1h-1zM76 10h1v1h-1zM78 10h1v1h-1zM0 11h14v1h-14zM27 11h21v1h-21zM49 11h1v1h-1zM51 11h1v1h-1zM53 11h1v1h-1zM69 11h1v1h-1zM71 11h1v1h-1zM73 11h1v1h-1zM75 11h1v1h-1zM77 11h3v1h-3zM0 12h12v1h-12zM29 12h22v1h-22zM70 12h1v1h-1zM72 12h1v1h-1zM74 12h6v1h-6zM0 13h9v1h-9zM32 13h17v1h-17zM72 13h8v1h-8zM0 14h7v1h-7zM34 14h13v1h-13zM74 14h6v1h-6zM0 15h4v1h-4zM37 15h7v1h-7zM77 15h3v1h-3z'/%3E%3Cpath fill='%23D6BF92' d='M17 10h7v1h-7zM57 10h7v1h-7zM14 11h3v1h-3zM24 11h3v1h-3zM54 11h3v1h-3zM64 11h3v1h-3zM12 12h2v1h-2zM27 12h2v1h-2zM52 12h2v1h-2zM67 12h2v1h-2zM9 13h3v1h-3zM29 13h3v1h-3zM49 13h3v1h-3zM69 13h3v1h-3zM7 14h2v1h-2zM32 14h2v1h-2zM47 14h2v1h-2zM72 14h2v1h-2zM4 15h3v1h-3zM34 15h3v1h-3zM44 15h3v1h-3zM74 15h3v1h-3zM0 16h4v1h-4zM37 16h7v1h-7zM77 16h3v1h-3z'/%3E%3Cpath fill='%23E3D0AA' d='M17 11h7v1h-7zM57 11h7v1h-7zM14 12h13v1h-13zM54 12h13v1h-13zM12 13h17v1h-17zM52 13h17v1h-17zM9 14h23v1h-23zM49 14h23v1h-23zM7 15h27v1h-27zM47 15h27v1h-27zM4 16h33v1h-33zM44 16h33v1h-33zM0 17h80v1h-80z'/%3E%3C/svg%3E");
+}
+
+@theme inline {
+  /* shadcn tokens */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+
+  /* Fonts (provided by next/font in the root layout) */
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+  --font-heading: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+
+  /* Hermes tokens → utilities (bg-canvas, bg-surface-1, border-border-strong,
+     text-text-secondary, bg-status-working, …) */
+  --color-canvas: var(--canvas);
+  --color-surface-1: var(--surface-1);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-code-bg: var(--code-bg);
+  --color-border-strong: var(--border-strong);
+  --color-text-primary: var(--text-primary);
+  --color-text-secondary: var(--text-secondary);
+  --color-text-tertiary: var(--text-tertiary);
+  --color-accent-brand: var(--accent-brand);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-muted: var(--accent-muted);
+  --color-on-accent: var(--on-accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-link: var(--accent-link);
+  --color-code-inline-bg: var(--code-inline-bg);
+  --color-status-working: var(--status-working);
+  --color-status-approval: var(--status-approval);
+  --color-status-error: var(--status-error);
+  --color-status-connected: var(--status-connected);
+  --color-code-keyword: var(--code-keyword);
+  --color-code-keyword-2: var(--code-keyword-2);
+  --color-code-fn: var(--code-fn);
+  --color-code-default: var(--code-default);
+  --color-code-string: var(--code-string);
+  --color-code-comment: var(--code-comment);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+  }
+  /* Visible keyboard focus everywhere: 2px orange, offset 2px (a11y pass). */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  html {
+    @apply bg-canvas font-sans;
+    color-scheme: dark;
+  }
+  html[data-mode="light"] {
+    color-scheme: light;
+  }
+  body {
+    @apply bg-canvas text-text-primary;
+  }
+}
+
+/* Horizontal strips that scroll without a visible bar (inspector tabs). */
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Touch hit area: on coarse pointers, grow small controls to a 44px target
+   with an invisible ::after (visual size unchanged). */
+@utility touch-hit {
+  @media (pointer: coarse) {
+    &:not(.absolute, .fixed) {
+      position: relative;
+    }
+    &::after {
+      content: "";
+      position: absolute;
+      inset: min(0px, calc((100% - 44px) / 2));
+    }
+  }
+}
+
+/* Safe-area helpers (viewport-fit=cover, standalone PWA) */
+@utility pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+@utility pb-safe {
+  padding-bottom: max(1.5rem, env(safe-area-inset-bottom));
+}
+
+/* Shiki code bodies (server-rendered HTML injected via .code-body) */
+.code-body pre.shiki,
+.code-body pre.shiki span {
+  background-color: transparent !important;
+}
+.code-body pre.shiki {
+  margin: 0;
+  padding: 0;
+  font-family: var(--font-jetbrains-mono), ui-monospace, monospace;
+  font-size: 13px;
+  line-height: 20px;
+}
+.code-body pre.shiki code {
+  display: block;
+  min-width: max-content;
+}
+.code-body pre.shiki {
+  white-space: pre;
+}
+/* Lines stay inline: shiki already separates them with "\n" text nodes, and
+   display:block lines turned every one of those into an extra empty row. */
+.code-body.wrap pre.shiki {
+  overflow-x: hidden;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.code-body.wrap pre.shiki code {
+  min-width: 0;
+}
+
+/* Keyboard focus ring — deliberately UNLAYERED so per-component
+   `outline-none` utilities can never hide it. Text fields are excluded: they
+   show focus through their own border/caret. */
+:where(a[href], button, summary, [role="tab"], [role="switch"], [tabindex]:not([tabindex="-1"])):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+:where([role="menuitem"], [role="menuitemcheckbox"], [role="option"]):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+:where(input, textarea):focus-visible {
+  outline: none;
+}
+
+/* ---------------- Pixel accents (homescreen only) ----------------
+   Pixels are an ACCENT on the beranda — never on body text, session rows,
+   chat or primary buttons. Pure CSS, no assets. */
+@layer components {
+  /* 2px border + stepped 2px-staircase corners (no rounding). The element's
+     own background is the border colour; ::before paints the fill inset 2px
+     with a matching smaller notch, so the corner step shows border colour.
+     Set --pf-border / --pf-fill (any <image> works, e.g. a gradient). */
+  .pixel-frame {
+    --pf-border: var(--border-strong);
+    --pf-fill: var(--surface-1);
+    position: relative;
+    isolation: isolate;
+    background: var(--pf-border);
+    clip-path: polygon(
+      0 4px, 2px 4px, 2px 2px, 4px 2px, 4px 0,
+      calc(100% - 4px) 0, calc(100% - 4px) 2px, calc(100% - 2px) 2px, calc(100% - 2px) 4px, 100% 4px,
+      100% calc(100% - 4px), calc(100% - 2px) calc(100% - 4px), calc(100% - 2px) calc(100% - 2px), calc(100% - 4px) calc(100% - 2px), calc(100% - 4px) 100%,
+      4px 100%, 4px calc(100% - 2px), 2px calc(100% - 2px), 2px calc(100% - 4px), 0 calc(100% - 4px)
+    );
+  }
+  .pixel-frame::before {
+    content: "";
+    position: absolute;
+    inset: 2px;
+    z-index: -1;
+    background: var(--pf-fill);
+    clip-path: polygon(
+      0 2px, 2px 2px, 2px 0,
+      calc(100% - 2px) 0, calc(100% - 2px) 2px, 100% 2px,
+      100% calc(100% - 2px), calc(100% - 2px) calc(100% - 2px), calc(100% - 2px) 100%,
+      2px 100%, 2px calc(100% - 2px), 0 calc(100% - 2px)
+    );
+  }
+  /* 2×2 ordered-dither checker; --pd-cell = one mascot pixel at its scale,
+     so the band sits on the same grid as the cat. */
+  .pixel-dither {
+    --pd-cell: 6px;
+    --pd-color: var(--surface-1);
+    background: repeating-conic-gradient(var(--pd-color) 0 25%, transparent 0 50%) 0 0 /
+      calc(var(--pd-cell) * 2) calc(var(--pd-cell) * 2);
+  }
+}
+
+/* ---------------- Latar 8-bit (canvas backgrounds) ----------------
+   Static CSS images on the NON-scrolling canvas container: no animation,
+   no extra DOM, nothing repaints per scroll frame. Texture only on the
+   canvas, never inside bubbles, cards or panels (they paint their own bg).
+   Palette + motifs come from tokens, so Terang shows a visible 8-bit scene
+   and Gelap the same shapes at 2-4% over the canvas.
+   .latar-chat = the calm one (transcript legibility first): a sparse 2px
+   pixel grid in a checker offset, i.e. a dither at tile scale.
+   .latar-beranda = the expressive one: pixel clouds (Terang) or a dim
+   starfield (Gelap) at the top, tiled hills along the bottom edge, and a
+   wider version of the same pixel grid underneath. */
+@layer components {
+  .latar-chat {
+    background-color: var(--canvas);
+    background-image:
+      conic-gradient(at 2px 2px, transparent 75%, var(--tex-dot) 0),
+      conic-gradient(at 2px 2px, transparent 75%, var(--tex-dot) 0);
+    background-size: 24px 24px;
+    background-position: 0 0, 12px 12px;
+  }
+  .latar-beranda {
+    background-color: var(--canvas);
+    background-image:
+      var(--scene-hills),
+      var(--scene-sky),
+      conic-gradient(at 2px 2px, transparent 75%, var(--scene-dot) 0),
+      conic-gradient(at 2px 2px, transparent 75%, var(--scene-dot) 0);
+    background-repeat: repeat-x, var(--scene-sky-repeat), repeat, repeat;
+    background-size: 320px 72px, var(--scene-sky-size), 32px 32px, 32px 32px;
+    background-position: left bottom, var(--scene-sky-pos), 0 0, 16px 16px;
+  }
+}
+
+/* ---------------- Tema piksel: html[data-theme="pixel"] ----------------
+   ONE attribute switches the whole theme; components only carry inert
+   hooks (data-pixel="…", .pi-lucide/.pi-pixel). Scope = CHROME only:
+   panel/card edges, bars, headings/labels, icons, primary-button SHAPE,
+   composer CHROME (bar edge, thumbnails, chips — never its text/font).
+   Never: body font, transcript text, chat bubbles, session-row TEXT (the
+   row itself may become a framed card, see "Session cards"),
+   toasts. Unlayered on purpose so it wins over the rounded/border utilities
+   (layered) without !important. Theme OFF = none of this matches.
+   NEVER write a star followed by a slash inside these comments (e.g. a
+   Tailwind glob like rounded-STAR then /border): it closes the comment early,
+   the leftover prose becomes an invalid selector and the next rule is DROPPED
+   by the CSS parser. That is exactly how the OFF-state rule below once
+   vanished from the built CSS (icons rendered twice);
+   src/lib/theme/__tests__/globals-css.test.ts guards it.
+   Icon swap: unlayered, so it beats preflight's layered svg display:block. */
+.pi-pixel {
+  display: none;
+}
+:root[data-theme="pixel"] .pi-lucide {
+  display: none;
+}
+:root[data-theme="pixel"] .pi-pixel {
+  display: block;
+}
+
+/* Panels & cards: square, 2px edge, hard offset shadow (no blur). */
+:root[data-theme="pixel"] [data-pixel="frame"] {
+  border-radius: 0;
+  border-width: 2px;
+  box-shadow: 4px 4px 0 0 var(--px-drop);
+}
+/* Header bars: a heavier 2px rule. */
+:root[data-theme="pixel"] [data-pixel="bar"] {
+  border-bottom-width: 2px;
+}
+/* Headings: existing font, hard shadow + a touch of tracking (no pixel-font
+   asset — a bitmap face would hurt Indonesian copy at these sizes). */
+:root[data-theme="pixel"] [data-pixel="title"] {
+  letter-spacing: 0.02em;
+  text-shadow: 2px 2px 0 var(--px-title-shadow);
+}
+:root[data-theme="pixel"] [data-pixel="label"] {
+  letter-spacing: 0.12em;
+  text-shadow: 1px 1px 0 var(--px-label-shadow);
+}
+/* Primary buttons: SHAPE only (stepped corners); colour/label/font unchanged.
+   TWO 4px tiers per corner (8px notch): a single 2px step on a 44px button
+   reads as a plain square — two clear tiers read as pixel art. One shared
+   polygon for every [data-pixel="button"]. Chip-sized buttons (<32px tall)
+   opt into a 2px tier via `[--pixel-step:2px]` so the notch can't eat them. */
+:root[data-theme="pixel"] [data-pixel="button"] {
+  --px-step: var(--pixel-step, 4px);
+  border-radius: 0;
+  clip-path: polygon(
+    0 calc(var(--px-step) * 2), var(--px-step) calc(var(--px-step) * 2), var(--px-step) var(--px-step), calc(var(--px-step) * 2) var(--px-step), calc(var(--px-step) * 2) 0,
+    calc(100% - var(--px-step) * 2) 0, calc(100% - var(--px-step) * 2) var(--px-step), calc(100% - var(--px-step)) var(--px-step), calc(100% - var(--px-step)) calc(var(--px-step) * 2), 100% calc(var(--px-step) * 2),
+    100% calc(100% - var(--px-step) * 2), calc(100% - var(--px-step)) calc(100% - var(--px-step) * 2), calc(100% - var(--px-step)) calc(100% - var(--px-step)), calc(100% - var(--px-step) * 2) calc(100% - var(--px-step)), calc(100% - var(--px-step) * 2) 100%,
+    calc(var(--px-step) * 2) 100%, calc(var(--px-step) * 2) calc(100% - var(--px-step)), var(--px-step) calc(100% - var(--px-step)), var(--px-step) calc(100% - var(--px-step) * 2), 0 calc(100% - var(--px-step) * 2)
+  );
+}
+/* The stepped clip-path also clips anything drawn OUTSIDE the box — the
+   global focus outline and Tailwind focus rings. Replace them, for these
+   buttons only, with a 2-tone INSET ring: an accent line on dark fills and a
+   dark line on accent fills, so focus stays visible on every variant. */
+:root[data-theme="pixel"] [data-pixel="button"]:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--ring), inset 0 0 0 4px var(--canvas);
+}
+
+/* Control chrome (composer bar, thumbnails, chips, inner blocks of the
+   approval/clarify cards): square to match the stepped buttons — no pill
+   next to a pixel button. Text/fonts untouched; chat bubbles + toasts
+   carry no hook so they stay rounded. */
+:root[data-theme="pixel"] [data-pixel="square"] {
+  border-radius: 0;
+}
+/* Multi-select toggle box (clarify): a hard square, filled when picked. */
+:root[data-theme="pixel"] [data-pixel="check"] {
+  border-radius: 0;
+  border-width: 2px;
+}
+
+/* Beranda accents get heavier under the theme: 2px dither cell steps +
+   hard shadow on the greeting already exist; add a hard shadow to the
+   stat values. */
+:root[data-theme="pixel"] .pixel-frame dd {
+  text-shadow: 1px 1px 0 var(--px-value-shadow);
+}
+
+/* Session cards (SessionRow carries data-pixel="card"; rail + beranda).
+   Box model first, for EVERY card: square, 2px border, padding shrunk by the
+   same 2px, so row height and row TEXT position are identical to theme OFF
+   (the 20px beranda grid and the attention-block alignment stay intact).
+   Only the row CHROME changes; title/preview text and fonts are untouched. */
+:root[data-theme="pixel"] [data-pixel="card"] {
+  border-radius: 0;
+  border: 2px solid transparent;
+  padding: calc(0.625rem - 2px) calc(0.625rem - 2px) calc(0.625rem - 2px) calc(0.75rem - 2px);
+}
+/* Keyboard focus: inset ring (same language as the stepped buttons). */
+:root[data-theme="pixel"] [data-pixel="card"]:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--ring);
+}
+/* Visible card chrome, except inside a .pixel-frame block (Perlu perhatian):
+   that block is already the frame, so its rows stay frameless (no double
+   frame). Hard 3px offset in the border tone: no blur, cheap to paint, and
+   unlike a black drop it still reads on the near-black canvas. 4px bottom
+   margin (+ the list's 2px gap) leaves the shadow 3px of clear air. */
+:root[data-theme="pixel"] [data-pixel="card"]:not(.pixel-frame *) {
+  --card-drop: var(--border);
+  margin-bottom: 4px;
+  border-color: var(--border-strong);
+  background-color: var(--surface-1);
+  box-shadow: 3px 3px 0 0 var(--card-drop);
+}
+:root[data-theme="pixel"] [data-pixel="card"]:not(.pixel-frame *):hover {
+  background-color: var(--surface-2);
+}
+:root[data-theme="pixel"] [data-pixel="card"]:not(.pixel-frame *):focus-visible {
+  box-shadow: inset 0 0 0 2px var(--ring), 3px 3px 0 0 var(--card-drop);
+}
+/* Waiting on approval: the same amber edge as the attention frame. */
+:root[data-theme="pixel"] [data-pixel="card"][data-status="approval"]:not(.pixel-frame *) {
+  border-color: color-mix(in srgb, var(--status-approval) 45%, transparent);
+}
+/* Selected: the whole 2px edge turns accent (replaces the thin left
+   indicator, which would double up against the frame). */
+:root[data-theme="pixel"] [data-pixel="card"][data-active]:not(.pixel-frame *) {
+  --card-drop: color-mix(in srgb, var(--primary) 35%, transparent);
+  border-color: var(--primary);
+  background-color: var(--surface-2);
+}
+:root[data-theme="pixel"] [data-pixel="card"]:not(.pixel-frame *) > [data-row-indicator] {
+  display: none;
+}

@@ -1,0 +1,9 @@
+# Nilai dummy di tes (bukan kredensial). Fingerprint gitleaks: <berkas>:<aturan>:<baris>
+scripts/__tests__/smoke-m3.test.ts:jwt:12
+scripts/__tests__/t5-gabung-env.test.ts:generic-api-key:30
+scripts/__tests__/t5-gabung-env.test.ts:generic-api-key:36
+src/app/api/gw/stream/speak/__tests__/route.test.ts:generic-api-key:14
+src/lib/gateway/__tests__/safe-event.test.ts:generic-api-key:6
+src/lib/gateway/__tests__/safe-reason.test.ts:generic-api-key:14
+src/lib/ledger-push/__tests__/status.test.ts:generic-api-key:181
+src/lib/ledger/__tests__/handler.test.ts:generic-api-key:12

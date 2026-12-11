@@ -1,0 +1,152 @@
+{
+  "spec": {
+    "keputusan": "Setujui spec alur lupa kata sandi?",
+    "konteks": "Permintaan pemilik lewat chat.\nDiringkas daemon.\n\nKriteria penerimaan:\n1. Tautan reset berlaku 30 menit\n2. Judul \\u{202E}gpj.exe aman\n3. baris1\\u{000A}baris2\n\nRencana perencana (DATA agent, di-escape; sesi sesi-plan-1, basis aaaaaaaaaaaa):\nJudul: \"Reset sandi \\u{200D} \\\"mandiri\\\"\" \u26a0 cakupan mungkin menyentuh area sensitif\nRingkasan: Dua anak.\\u{2028}Satu sensitif.\n- T-7 \"API token reset\" \u26a0 cakupan mungkin menyentuh area sensitif\n  1. Token sekali pakai\n- T-8 \"Template email\"\n  1. Teks ID",
+    "opsi": [
+      "Setuju",
+      "Tolak"
+    ],
+    "dampak": "Anak mewarisi spec ini.",
+    "kriteria": [
+      "Tautan reset berlaku 30 menit",
+      "Judul \u202egpj.exe aman",
+      "baris1\nbaris2"
+    ],
+    "rencana": {
+      "judul": "Reset sandi \u200d \"mandiri\"",
+      "ringkasan": "Dua anak.\u2028Satu sensitif.",
+      "sensitif": true,
+      "anak": [
+        {
+          "task": "T-7",
+          "judul": "API token reset",
+          "kriteria": [
+            "Token sekali pakai"
+          ],
+          "sensitif": true
+        },
+        {
+          "task": "T-8",
+          "judul": "Template email",
+          "kriteria": [
+            "Teks ID"
+          ],
+          "sensitif": false
+        }
+      ]
+    },
+    "bukti_rencana": {
+      "hash_brief": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "hash_skema": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "basis": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "sesi": "sesi-plan-1"
+    }
+  },
+  "kontrak": {
+    "keputusan": "Setujui kontrak T-6?",
+    "konteks": "Cakupan dari rencana perencana.\n\nCakupan: \"src/auth/**\", \"docs/*.md\" (maks 300 baris di luar lockfile/tes)\n\nAnak yang mewarisi:\n- T-7 \"API \\u{202E}token\": \"src/auth/token/**\" (maks 400 baris di luar lockfile/tes)\n- T-8 \"Template email\": \"src/email/**\" (maks 120 baris di luar lockfile/tes)",
+    "opsi": [
+      "Setuju",
+      "Tolak"
+    ],
+    "cakupan": {
+      "berkas": [
+        "src/auth/**",
+        "docs/*.md"
+      ],
+      "maks_baris": 300
+    },
+    "anak": [
+      {
+        "task": "T-7",
+        "judul": "API \u202etoken",
+        "cakupan": {
+          "berkas": [
+            "src/auth/token/**"
+          ]
+        }
+      },
+      {
+        "task": "T-8",
+        "judul": "Template email",
+        "cakupan": {
+          "berkas": [
+            "src/email/**"
+          ],
+          "maks_baris": 120
+        }
+      }
+    ]
+  },
+  "sensitif": {
+    "keputusan": "Setujui perubahan sensitif PR #42 (T-9) pada 111111111111?",
+    "konteks": "3 berkas sensitif tersentuh (semua ditampilkan; path dikutip, selain ASCII cetak ditulis \\u{\u2026}):\n- M \".github/workflows/ci.yml\" (100644 \u2192 100644)\n- A \"src/a\\u{202E}b.ts\" (000000 \u2192 100644) \u26a0 aneh: PATH_KONTROL\n- M \"scripts/run.sh\" (100644 \u2192 100755) \u26a0 aneh: MODE_BERUBAH",
+    "opsi": [
+      "Setuju: PR boleh di-merge bila gerbang lain lolos",
+      "Tolak: task kembali ke pekerja"
+    ],
+    "dampak": "Approval hanya berlaku untuk SHA ini. Head berubah, review ulang, atau CI diulang \u2192 approval basi dan kartu baru dibuat.",
+    "pr": 42,
+    "head_sha": "1111111111111111111111111111111111111111",
+    "basis_sha": "2222222222222222222222222222222222222222",
+    "berkas_sensitif": [
+      ".github/workflows/ci.yml",
+      "src/a\u202eb.ts",
+      "scripts/run.sh"
+    ],
+    "rincian_sensitif": [
+      {
+        "path": ".github/workflows/ci.yml",
+        "status": "M",
+        "mode_lama": "100644",
+        "mode_baru": "100644",
+        "tambah": 3,
+        "hapus": 1,
+        "aneh": []
+      },
+      {
+        "path": "src/a\u202eb.ts",
+        "status": "A",
+        "mode_lama": "000000",
+        "mode_baru": "100644",
+        "tambah": 3,
+        "hapus": 1,
+        "aneh": [
+          "PATH_KONTROL"
+        ]
+      },
+      {
+        "path": "scripts/run.sh",
+        "status": "M",
+        "mode_lama": "100644",
+        "mode_baru": "100755",
+        "tambah": 3,
+        "hapus": 1,
+        "aneh": [
+          "MODE_BERUBAH"
+        ]
+      }
+    ],
+    "diffstat": "\".github/workflows/ci.yml\" | +3 -1\n\"src/a\\u{202E}b.ts\" | +3 -1\n\"src/lib/x.ts\" | +3 -1\n\"scripts/run.sh\" | +3 -1\n4 berkas, +12 -4",
+    "tautan_diff": "https://github.com/adamramadhn/hermes-client/compare/2222222222222222222222222222222222222222...1111111111111111111111111111111111111111",
+    "review": {
+      "sesi": "sesi-rev-3",
+      "hash_brief": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "sha": "1111111111111111111111111111111111111111"
+    },
+    "ci": [
+      {
+        "nama": "check (node 22)",
+        "run": 111,
+        "attempt": 1,
+        "job": 222
+      },
+      {
+        "nama": "check (node 26)",
+        "run": 111,
+        "attempt": 1,
+        "job": 223
+      }
+    ]
+  }
+}

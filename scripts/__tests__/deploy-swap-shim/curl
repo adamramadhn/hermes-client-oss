@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+. "$(dirname "$0")/_common.sh"
+n=$(hc_count curl); hc_kill_if pre curl "$n"
+exec /usr/bin/curl "$@"

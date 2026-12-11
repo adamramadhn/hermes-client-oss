@@ -1,0 +1,70 @@
+# K3: normalisasi ACL store lampiran Hermes agar terbaca hermes-pwa (docs/t5-non-root.md K3).
+# Milik root, /etc/systemd/system/. Dipicu hermes-media-acl.path (isi store berubah) dan
+# hermes-media-acl.timer (jaring pengaman; juga lintasan penuh harian); tanpa [Install]. Skrip:
+# scripts/hermes-media-acl.sh (setfacl -P -m u:hermes-pwa:r-x pada direktori, u:hermes-pwa:r-- pada
+# berkas biasa ber-link tunggal, dipilih find -P; symlink dan hardlink dilewati; mask dihitung
+# ulang, izin grup tidak dipotong; mode/pemilik/isi tidak diubah). Gagal normalisasi → exit 1.
+#
+# Sandbox: root TANPA kapabilitas apa pun. Pemilik berkas (root) boleh setfacl tanpa CAP_FOWNER, dan
+# menelusuri dir 0700 milik root tanpa CAP_DAC_*. Hanya store yang terlihat dari /root dan /home
+# (ProtectHome=tmpfs + BindPaths): symlink di dalam store yang menunjuk ke bagian lain /root tidak
+# punya target di namespace ini (lapis kedua selain find -P). Ini TIDAK menahan hardlink: hardlink di
+# store menunjuk inode di mana pun pada sistem berkas yang sama (skrip melewati berkas ber-link > 1;
+# celah TOCTOU-nya butuh penulis store = root/Hermes, bukan eskalasi dari hermes-pwa). Selain store
+# dan StateDirectory (penanda inkremental), seluruh sistem berkas read-only. Tanpa jaringan.
+#
+# Store atau induknya symlink: BindPaths= men-chase sumber (target di-bind RW, dan di namespace
+# `[ -L ]` false) → Assert di bawah menolak SEBELUM namespace dibuat (unit failed, tercatat), skrip
+# memeriksa lagi FSROOT bind = HC_MEDIA_ACL_SUMBER. Store tidak ada: `BindPaths=-` dilewati dan
+# skrip mencetak "lewati" sekali.
+[Unit]
+Description=K3: normalisasi ACL store lampiran Hermes untuk hermes-pwa
+Documentation=https://github.com/adamramadhn/hermes-client/blob/main/docs/t5-non-root.md
+AssertPathIsSymbolicLink=!/root
+AssertPathIsSymbolicLink=!/root/.hermes
+AssertPathIsSymbolicLink=!/root/.hermes/cache
+AssertPathIsSymbolicLink=!/root/.hermes/cache/documents
+AssertPathIsSymbolicLink=!/root/.hermes/cache/documents/native-inputs
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/hermes-client/hermes-media-acl.sh /root/.hermes/cache/documents/native-inputs
+Environment=HC_MEDIA_ACL_USER=hermes-pwa HC_MEDIA_ACL_SUMBER=/root/.hermes/cache/documents/native-inputs
+StateDirectory=hermes-media-acl
+StateDirectoryMode=0700
+TimeoutStartSec=5min
+# Tanpa baris "Starting/Finished" tiap menit dari timer; keluaran skrip (hanya saat ada yang
+# dinormalkan, peringatan, galat) tetap tercatat.
+SyslogLevel=notice
+LogLevelMax=notice
+
+User=root
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=tmpfs
+BindPaths=-/root/.hermes/cache/documents/native-inputs
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+PrivateIPC=yes
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX
+IPAddressDeny=any
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+UMask=0077

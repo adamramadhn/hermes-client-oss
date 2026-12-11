@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Shim git: titik SIGKILL / kegagalan untuk uji deploy-swap.
+. "$(dirname "$0")/_common.sh"
+REAL=/usr/bin/git
+kind=""; args=" $* "
+if [[ "$args" == *" checkout "* ]]; then kind=git-checkout
+elif [[ "$args" == *" status "* ]]; then kind=git-status
+fi
+if [ -n "$kind" ]; then
+  n=$(hc_count "$kind")
+  hc_kill_if pre "$kind" "$n"
+  if hc_fail_if "$kind" "$n"; then
+    [ "$kind" = git-status ] && { echo "fatal: detected dubious ownership in repository (disengaja)" >&2; exit 128; }
+    echo "error: checkout gagal (disengaja)" >&2; exit 1
+  fi
+  if [ "$kind" = git-checkout ] && hc_fail_if git-checkout-enospc "$n"; then
+    echo "error: unable to write file public/v.txt: No space left on device (disengaja)" >&2; exit 128
+  fi
+  if [ "$kind" = git-checkout ] && hc_fail_if git-checkout-noop "$n"; then exit 0; fi
+fi
+"$REAL" "$@"; rc=$?
+[ -n "$kind" ] && hc_kill_if post "$kind" "$n"
+exit $rc

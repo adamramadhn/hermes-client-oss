@@ -1,0 +1,19 @@
+# K3: jaring pengaman normalisasi ACL (docs/t5-non-root.md K3). Menangkap yang tidak terlihat
+# hermes-media-acl.path: berkas yang ditulis ke <64hex>/ yang SUDAH ada (unggahan ulang gambar yang
+# sama, atau tulisan > 3 dtk setelah dir dibuat), dan perubahan saat watch dilepas selama service
+# berjalan. Lintasan inkremental (ctime > penanda) hanya men-stat entri tingkat-atas: murah.
+# Run pertama setelah lintasan penuh sukses terakhir > 1 hari (penanda-penuh di StateDirectory,
+# bertahan lintas reboot) menjadi lintasan penuh: menangkap chmod belakangan di <64hex>/ lama.
+# Pasang: `systemctl enable --now hermes-media-acl.timer`.
+[Unit]
+Description=K3: normalisasi ACL store lampiran Hermes secara berkala (jaring pengaman)
+Documentation=https://github.com/adamramadhn/hermes-client/blob/main/docs/t5-non-root.md
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=1min
+AccuracySec=10s
+Unit=hermes-media-acl.service
+
+[Install]
+WantedBy=timers.target

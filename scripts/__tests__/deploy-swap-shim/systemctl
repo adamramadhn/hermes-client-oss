@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# Shim systemctl (uji): TIDAK PERNAH memanggil systemctl sungguhan. "Service" = server
+# Next palsu (fake-next.mjs) di $HC_PORT yang melayani $HC_LIVE. Unit sistem (T5); `--user`
+# lama tetap diterima dan diabaikan.
+# HC_TEST_RESTART=noop → restart "berhasil" tanpa melakukan apa pun (proses lama tetap jalan)
+# HC_TEST_RESTART=fail → restart gagal
+# `start hermes-client-build@<rev>.service` → build palsu (fake-build.sh) sebagai user saat ini;
+# HC_TEST_BUILD_STATE (bawaan "inactive") = ActiveState yang dilaporkan `show`.
+# Unit service untuk pemilihan otomatis deploy-swap (`show -p ActiveState|LoadState|UnitFileState`):
+#   HC_TEST_SYS_UNIT  (unit sistem hermes-client, bawaan "active")
+#   HC_TEST_USER_UNIT (unit user root lama hermes-pwa, bawaan "absent")
+#   nilai: active (loaded+enabled+active) | enabled (loaded+enabled, tak aktif) |
+#          disabled | static | linked | indirect (loaded, UnitFileState itu, tak aktif) |
+#          masked (LoadState=masked) | absent (not-found) |
+#          galat (query gagal: exit 1 tanpa keluaran, mis. user manager root mati)
+# Setiap restart mencatat cakupan + unit di $HC_TEST_STATE/scopes ("system hermes-client").
+. "$(dirname "$0")/_common.sh"
+scope=system
+[ "${1:-}" = "--user" ] && { scope=user; shift; }
+pidf="$HC_TEST_STATE/server.pid"
+stop() {
+  [ -f "$pidf" ] || return 0
+  local p; p=$(cat "$pidf")
+  kill "$p" 2>/dev/null
+  for _ in $(seq 100); do kill -0 "$p" 2>/dev/null || break; sleep 0.05; done
+  kill -9 "$p" 2>/dev/null; rm -f "$pidf"
+}
+case "${1:-}" in
+  restart)
+    n=$(hc_count restart); echo "restart $n $(cat "$HC_LIVE/.next/BUILD_ID" 2>/dev/null)" >>"$HC_TEST_STATE/restarts"
+    echo "$scope ${2:-}" >>"$HC_TEST_STATE/scopes"
+    hc_kill_if pre restart "$n"
+    case "${HC_TEST_RESTART:-}" in noop) exit 0 ;; fail) stop; exit 1 ;; esac
+    stop
+    setsid "$HC_TEST_NODE" "$(dirname "$0")/../fake-next.mjs" "$HC_LIVE" "$HC_PORT" \
+      >>"$HC_TEST_STATE/server.log" 2>&1 </dev/null &
+    echo $! >"$pidf"
+    hc_kill_if post restart "$n"
+    exit 0 ;;
+  is-active) [ -f "$pidf" ] && kill -0 "$(cat "$pidf")" 2>/dev/null && { echo active; exit 0; }; echo inactive; exit 3 ;;
+  start)
+    unit="${2:-}"
+    [[ "$unit" =~ ^hermes-client-build@([0-9a-f]{40})\.service$ ]] || { echo "shim: unit tak dikenal: $unit" >&2; exit 1; }
+    echo "start $unit" >>"$HC_TEST_STATE/starts"
+    exec bash "$(dirname "$0")/../fake-build.sh" "${BASH_REMATCH[1]}" ;;
+  show)
+    [ "${2:-}" = -p ] && [ "${4:-}" = --value ] || { echo "shim: show tak didukung: $*" >&2; exit 1; }
+    prop="$3" unit="${5:-}"
+    if [[ "$unit" == hermes-client-build@* ]]; then
+      [ "$prop" = ActiveState ] && echo "${HC_TEST_BUILD_STATE:-inactive}" || echo loaded
+      exit 0
+    fi
+    if [ "$scope" = system ] && [ "$unit" = hermes-client ]; then st="${HC_TEST_SYS_UNIT:-active}"
+    elif [ "$scope" = user ] && [ "$unit" = hermes-pwa ]; then st="${HC_TEST_USER_UNIT:-absent}"
+    else st=absent; fi
+    [ "$st" != galat ] || { echo "Failed to connect to bus (disengaja)" >&2; exit 1; }
+    case "$prop:$st" in
+      LoadState:absent) echo not-found ;; LoadState:masked) echo masked ;; LoadState:*) echo loaded ;;
+      ActiveState:active) echo active ;; ActiveState:*) echo inactive ;;
+      UnitFileState:active | UnitFileState:enabled) echo enabled ;; UnitFileState:disabled | UnitFileState:static | UnitFileState:linked | UnitFileState:indirect | UnitFileState:masked) echo "${st}" ;; UnitFileState:*) echo "" ;;
+      *) echo "" ;;
+    esac
+    exit 0 ;;
+  *) echo "shim: perintah tak didukung: $*" >&2; exit 1 ;;
+esac
