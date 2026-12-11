@@ -7,7 +7,7 @@
 # Pasang: `systemctl enable --now hermes-media-acl.timer`.
 [Unit]
 Description=K3: normalisasi ACL store lampiran Hermes secara berkala (jaring pengaman)
-Documentation=https://github.com/adamramadhn/hermes-client/blob/main/docs/t5-non-root.md
+Documentation=https://github.com/adamramadhn/hermes-client-oss/blob/main/docs/t5-non-root.md
 
 [Timer]
 OnBootSec=2min

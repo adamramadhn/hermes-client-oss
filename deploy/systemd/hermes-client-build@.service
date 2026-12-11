@@ -13,7 +13,7 @@
 # docs/t5-non-root.md "Risiko sisa"; MG menutup /api/gw/* tanpa JWT).
 [Unit]
 Description=Build hermes-client %i sebagai hermes-build (T5)
-Documentation=https://github.com/adamramadhn/hermes-client/blob/main/docs/t5-non-root.md
+Documentation=https://github.com/adamramadhn/hermes-client-oss/blob/main/docs/t5-non-root.md
 
 [Service]
 Type=oneshot

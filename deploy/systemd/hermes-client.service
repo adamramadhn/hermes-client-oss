@@ -17,7 +17,7 @@
 #   ledger, link T3, rahasia /api/vault) lewat HERMES_HOME.
 [Unit]
 Description=Hermes PWA (hermes-client, Next.js :3900) sebagai hermes-pwa
-Documentation=https://github.com/adamramadhn/hermes-client/blob/main/docs/t5-non-root.md
+Documentation=https://github.com/adamramadhn/hermes-client-oss/blob/main/docs/t5-non-root.md
 After=network-online.target
 Wants=network-online.target
 StartLimitIntervalSec=0

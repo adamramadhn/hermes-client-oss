@@ -8,7 +8,7 @@
 # ikut di-restart/dihentikan sehingga keadaannya mengikuti ruleset sungguhan.
 [Unit]
 Description=T5: nftables untuk user hermes-build (tujuan lokal/privat ditolak)
-Documentation=https://github.com/adamramadhn/hermes-client/blob/main/docs/t5-non-root.md
+Documentation=https://github.com/adamramadhn/hermes-client-oss/blob/main/docs/t5-non-root.md
 After=network-online.target nftables.service
 Wants=network-online.target
 PartOf=nftables.service

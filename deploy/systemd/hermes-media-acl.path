@@ -14,7 +14,7 @@
 # path unit masuk failed (`systemctl is-failed hermes-media-acl.path`) dan timer tetap bekerja.
 [Unit]
 Description=K3: pantau store lampiran Hermes untuk normalisasi ACL hermes-pwa
-Documentation=https://github.com/adamramadhn/hermes-client/blob/main/docs/t5-non-root.md
+Documentation=https://github.com/adamramadhn/hermes-client-oss/blob/main/docs/t5-non-root.md
 
 [Path]
 PathChanged=/root/.hermes/cache/documents/native-inputs
