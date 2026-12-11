@@ -19,7 +19,7 @@
 # skrip mencetak "lewati" sekali.
 [Unit]
 Description=K3: normalisasi ACL store lampiran Hermes untuk hermes-pwa
-Documentation=https://github.com/adamramadhn/hermes-client/blob/main/docs/t5-non-root.md
+Documentation=https://github.com/adamramadhn/hermes-client-oss/blob/main/docs/t5-non-root.md
 AssertPathIsSymbolicLink=!/root
 AssertPathIsSymbolicLink=!/root/.hermes
 AssertPathIsSymbolicLink=!/root/.hermes/cache
