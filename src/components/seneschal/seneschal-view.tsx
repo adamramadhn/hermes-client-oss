@@ -7,10 +7,11 @@ import { ChevronLeft, RefreshCw } from "lucide-react";
 import { cn } from "cn";
 import { SeneschalPanel } from "@/components/seneschal/seneschal-panel";
 import { useOnResume, useVisibleInterval } from "@/hooks/use-resume";
-import { ambilArahan, ambilStatus, ambilTugas, kirimArahan, kirimKendali, type DaftarTugas, type GalatApi } from "@/lib/seneschal/browser";
+import { ambilArahan, ambilKuota, ambilStatus, ambilTugas, kirimAmbang, kirimArahan, kirimKendali, type DaftarTugas, type GalatApi } from "@/lib/seneschal/browser";
 import type { ArahanPwa, OpKendali, StatusPwa, TargetHenti } from "@/lib/seneschal/kontrak";
 import { AlirSeneschal } from "@/lib/seneschal/alir";
 import { AlirArahan, hitungArahan, type Penyimpanan } from "@/lib/seneschal/arahan";
+import { AlirKuota, type KeadaanKuota } from "@/lib/seneschal/kuota";
 import { langkahAlur, type Alur, type Langkah, type Nada } from "@/lib/seneschal/tampilan";
 
 /** /seneschal — pantau & kendalikan daemon Seneschal (M6 minimal). Status tiap 15 dtk saat terlihat. */
@@ -75,7 +76,28 @@ export function SeneschalView() {
   useEffect(() => setTeksArahan(alirArahan.draf.teks), [alirArahan]);
   const hitung = useMemo(() => hitungArahan(teksArahan), [teksArahan]);
 
-  const muat = useCallback(() => Promise.all([alirSeneschal.muat(), alirArahan.muat()]), [alirSeneschal, alirArahan]);
+  // Kuota mingguan (v4): daemon lama → "belum didukung", polling v4 berhenti (tanpa loop ulang).
+  const [dukungKuota, setDukungKuota] = useState<boolean | null>(null);
+  const [keadaanKuota, setKeadaanKuota] = useState<KeadaanKuota | null>(null);
+  const [galatKuota, setGalatKuota] = useState<GalatApi | null>(null);
+  const [mengirimKuota, setMengirimKuota] = useState(false);
+  const [hasilKuota, setHasilKuota] = useState<{ teks: string; nada: Nada } | null>(null);
+  const [sekarang, setSekarang] = useState(() => Date.now());
+  const kuotaRef = useRef<AlirKuota | null>(null);
+  if (kuotaRef.current === null) {
+    kuotaRef.current = new AlirKuota(
+      { ambilKuota, kirimAmbang },
+      { dukung: setDukungKuota, kuota: setKeadaanKuota, galat: setGalatKuota, mengirim: setMengirimKuota, hasil: setHasilKuota }
+    );
+  }
+  const alirKuota = kuotaRef.current;
+  // Umur bacaan bertambah di layar tanpa menunggu muat ulang.
+  useVisibleInterval(() => setSekarang(Date.now()), 15_000);
+
+  const muat = useCallback(
+    () => Promise.all([alirSeneschal.muat(), alirArahan.muat(), alirKuota.muat()]).then(() => setSekarang(Date.now())),
+    [alirSeneschal, alirArahan, alirKuota]
+  );
 
   useEffect(() => {
     void muat();
@@ -128,6 +150,15 @@ export function SeneschalView() {
             onJeda={() => void kirim("jeda")}
             onLanjut={() => void kirim("lanjut")}
             onLangkah={onLangkah}
+            kuota={{
+              dukung: dukungKuota,
+              keadaan: keadaanKuota,
+              galat: galatKuota,
+              mengirim: mengirimKuota,
+              hasil: hasilKuota,
+              sekarang,
+              onAtur: (a) => keadaanKuota && void alirKuota.atur(a, Math.min(keadaanKuota.kuota.plafon, 100)),
+            }}
             arahan={{
               dukung: dukungArahan,
               teks: teksArahan,

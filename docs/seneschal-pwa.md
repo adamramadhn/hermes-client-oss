@@ -125,4 +125,16 @@ Pemilik memantau dan mengendalikan daemon Seneschal dari PWA. Kontrak: seneschal
     setujui di /ledger", "Gagal", "Dibatalkan") · kode dengan penjelasan (kode perencana di `PETA_KODE`,
     `CAIRN_<http>`) · tautan "T-n: setujui kartu spec & kontrak di /ledger" bila task ada;
   - daemon lama → kotak disembunyikan, teks "Daemon belum mendukung arahan".
+- **Kuota mingguan** (v4; di atas Arahan; logika `src/lib/seneschal/kuota.ts`, komponen `kuota-panel.tsx`):
+  - op `kuota` (baca) dan `atur_ambang` (kendali, `{ambang: 1..100}`) **hanya** v4 tanpa versi mundur; rute
+    `GET/POST /api/seneschal/kuota` (POST = perlindungan yang sama dengan kendali: CF Access, same-origin, JSON, ≤ 1 KiB,
+    validasi sebelum socket). `VERSI_TIDAK_DIDUKUNG` → 501 dan UI menulis "Kuota mingguan belum didukung daemon";
+    polling v4 berhenti (tanpa loop ulang), bagian halaman lain tidak terpengaruh;
+  - tampil: pemakaian 7 hari (%), reset jendela dalam WIB (Asia/Jakarta, label "WIB"), umur bacaan ("2 mnt lalu", dihitung
+    dari waktu bacaan terhadap jam sekarang), ambang aktif (efektif), plafon, anggaran probe; penahan dibedakan:
+    jeda manual / ambang tercapai / kuota tak terbaca (bisa bersamaan: jeda manual independen). Saat daemon diam
+    > 5 menit status wajar `tak_terbaca`; umur bacaan ditampilkan agar jelas;
+  - form ambang: bilangan bulat 1..plafon, langkah konfirmasi (Ya/Batal), hasil di wilayah `aria-live`, galat daemon
+    (`AMBANG_DI_ATAS_PLAFON` 409, `LAJU_TERLAMPAUI` 429, dst.) dengan pesan tetap, muat ulang sesudah sukses; hasil
+    tidak pasti → kuota dibaca lagi, tidak diulang otomatis.
 - **Galat:** `TIDAK_AKTIF`/`AKSES_SOCKET` → kotak "Seneschal belum aktif"; galat lain tampil dengan pesan dan kodenya. Jawaban server divalidasi ulang di browser dengan aturan kontrak yang sama.
