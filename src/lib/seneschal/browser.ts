@@ -3,9 +3,11 @@ import {
   daftarArahanSah,
   daftarTugasSah,
   hasilArahanSah,
+  kuotaSah,
   statusSah,
   type ArahanPwa,
   type HasilArahanPwa,
+  type KuotaPwa,
   type OpKendali,
   type StatusPwa,
   type TargetHenti,
@@ -27,6 +29,8 @@ export interface GalatApi {
   status?: StatusPwa | null;
   /** Arahan tidak pasti: daftar arahan terbaru yang dibaca server, bila ada (null = gagal dibaca). */
   arahan?: ArahanPwa[] | null;
+  /** Atur ambang tidak pasti: kuota terbaru yang dibaca server, bila ada (null = gagal dibaca). */
+  kuota?: KuotaPwa | null;
 }
 
 export type HasilApi<T> = { ok: true; data: T } | ({ ok: false } & GalatApi);
@@ -42,6 +46,7 @@ function galatDari(body: unknown, http: number): GalatApi {
   if (typeof b.pasti === "boolean") hasil.pasti = b.pasti;
   if (b.status === null || statusSah(b.status)) hasil.status = (b.status ?? null) as StatusPwa | null;
   if (b.arahan === null || daftarArahanSah(b.arahan)) hasil.arahan = (b.arahan ?? null) as ArahanPwa[] | null;
+  if (b.kuota === null || kuotaSah(b.kuota)) hasil.kuota = (b.kuota ?? null) as KuotaPwa | null;
   return hasil;
 }
 
@@ -109,5 +114,17 @@ export function kirimArahan(teks: string, kunci: string): Promise<HasilApi<Hasil
     // Review #30 S1: kirim bentuk NFC (yang diukur penghitung UI); daemon juga menormalkan, jadi idempotensi tetap.
     { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ teks: teks.normalize("NFC"), kunci }) },
     (b) => (hasilArahanSah(b.arahan) ? b.arahan : null)
+  );
+}
+
+/** v4: kuota mingguan. Daemon lama → galat `VERSI_TIDAK_DIDUKUNG` (tanpa versi mundur). */
+export const ambilKuota = () => minta<KuotaPwa>("/api/seneschal/kuota", {}, (b) => (kuotaSah(b.kuota) ? b.kuota : null));
+
+/** v4: atur ambang (bilangan bulat 1..100; plafon dicek daemon). Jawaban = keadaan kuota SESUDAH perubahan. */
+export function kirimAmbang(ambang: number): Promise<HasilApi<KuotaPwa>> {
+  return minta<KuotaPwa>(
+    "/api/seneschal/kuota",
+    { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ambang }) },
+    (b) => (kuotaSah(b.kuota) ? b.kuota : null)
   );
 }

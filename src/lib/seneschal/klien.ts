@@ -4,14 +4,17 @@ import path from "node:path";
 
 import {
   barisArahan,
+  barisKuota,
   barisPermintaan,
   keV2,
   uraiAmplop,
   VERSI_API_PWA,
   VERSI_ARAHAN,
+  VERSI_KUOTA,
   type ArahanPwa,
   type HasilArahanPwa,
   type KodeDaemon,
+  type KuotaPwa,
   type OpPwa,
   type StatusPwa,
   type TargetHenti,
@@ -131,6 +134,24 @@ export function panggilArahan(
 export const kirimArahan = (arg: { teks: string; kunci: string }, o?: OpsiKlien) =>
   panggilArahan("arahan", arg, o) as Promise<HasilKlien<HasilArahanPwa>>;
 export const bacaArahan = (o?: OpsiKlien) => panggilArahan("arahan_daftar", undefined, o) as Promise<HasilKlien<{ arahan: ArahanPwa[] }>>;
+
+/**
+ * v4 `kuota`/`atur_ambang`. HANYA v4, tanpa versi mundur: `VERSI_TIDAK_DIDUKUNG` = daemon belum mendukung kuota
+ * (op tidak dijalankan; tidak diulang). Arg tak sah → `PROTOKOL_TIDAK_VALID` tanpa mengirim. Tak pernah melempar.
+ */
+export function panggilKuota(op: "kuota" | "atur_ambang", ambang: number | undefined, opsi: OpsiKlien = {}): Promise<HasilKlien<unknown>> {
+  const id = opsi.idMinta ?? idBaru();
+  let baris: string;
+  try {
+    baris = barisKuota(id, op, ambang);
+  } catch {
+    return Promise.resolve({ ok: false, galat: "PROTOKOL_TIDAK_VALID" });
+  }
+  return kirimBaris(op, baris, id, opsi, VERSI_KUOTA);
+}
+
+export const bacaKuota = (o?: OpsiKlien) => panggilKuota("kuota", undefined, o) as Promise<HasilKlien<KuotaPwa>>;
+export const aturAmbang = (ambang: number, o?: OpsiKlien) => panggilKuota("atur_ambang", ambang, o) as Promise<HasilKlien<KuotaPwa>>;
 
 function kirimBaris(op: OpPwa, baris: string, id: string, opsi: OpsiKlien, v: VersiPwa): Promise<HasilKlien<unknown>> {
   const tujuan = opsi.path ?? pathSocket(opsi.env);

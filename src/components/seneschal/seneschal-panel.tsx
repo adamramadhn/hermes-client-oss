@@ -5,6 +5,7 @@ import { useEffect, useRef, type RefObject } from "react";
 
 import { cn } from "cn";
 import { ArahanPanel, type PropsArahan } from "@/components/seneschal/arahan-panel";
+import { KuotaPanel, type PropsKuota } from "@/components/seneschal/kuota-panel";
 import { EmptyNote, LedgerSection, Pill, type Tone } from "@/components/ledger/ledger-bits";
 import type { GalatApi } from "@/lib/seneschal/browser";
 import type { StatusPwa, TugasPwa, VersiPwa } from "@/lib/seneschal/kontrak";
@@ -47,6 +48,8 @@ export interface PropsPanel {
   onLangkah: (l: Langkah) => void;
   /** Kotak "Arahan baru" (v3); tanpa = tidak ditampilkan. */
   arahan?: PropsArahan;
+  /** Panel "Kuota mingguan" (v4); tanpa = tidak ditampilkan. */
+  kuota?: PropsKuota;
 }
 
 /** h-11 = 44px: target sentuh minimum (sama dengan tombol keputusan di approval-card.tsx). */
@@ -298,6 +301,12 @@ export function SeneschalPanel(p: PropsPanel) {
       {p.status && (
         <LedgerSection id="seneschal-aktivitas" title="Aktivitas">
           <Aktivitas status={p.status} tugas={p.tugas} versi={p.versiTugas} />
+        </LedgerSection>
+      )}
+
+      {p.kuota && (
+        <LedgerSection id="seneschal-kuota" title="Kuota mingguan">
+          <KuotaPanel {...p.kuota} />
         </LedgerSection>
       )}
 
