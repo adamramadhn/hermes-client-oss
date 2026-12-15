@@ -1,11 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { HasilApi } from "@/lib/seneschal/browser";
 import type { KuotaPwa } from "@/lib/seneschal/kontrak";
 import {
   AlirKuota,
+  aturDariView,
   batasAmbang,
   cekAmbang,
+  langkahForm,
   penahan,
   pesanAmbangOk,
   PESAN_AMBANG_TIDAK_PASTI,
@@ -67,6 +69,17 @@ describe("umurTeks / umurBacaan", () => {
     expect(umurBacaan(k, diterima, diterima)).toBe("1 mnt lalu");
     expect(umurBacaan(k, diterima, diterima + 60_000)).toBe("2 mnt lalu");
     expect(umurBacaan({ ...K, umurBacaanMs: 1500 }, diterima, diterima)).toBe("baru saja");
+  });
+  it("jam layar tertinggal dari saat diterima (sekarang < diterimaPada): jepit, bukan \"?\"", () => {
+    // Bug lama: sekarang diperbarui tiap 15 dtk, diterimaPada = Date.now() lebih baru → selisih negatif → "?".
+    expect(umurBacaan({ ...K, umurBacaanMs: 1500 }, 100_000, 90_000)).toBe("baru saja");
+    expect(umurBacaan({ ...K, umurBacaanMs: 20_000 }, 100_000, 99_999)).toBe("20 dtk lalu");
+    expect(umurBacaan({ ...K, umurBacaanMs: 0 }, 100_000, 100_000 - 14_999)).toBe("baru saja");
+  });
+  it("\"?\" hanya untuk data tak sah (NaN / umur bacaan negatif)", () => {
+    expect(umurBacaan({ ...K, umurBacaanMs: 1500 }, Number.NaN, 100_000)).toBe("?");
+    expect(umurBacaan({ ...K, umurBacaanMs: 1500 }, 100_000, Number.NaN)).toBe("?");
+    expect(umurBacaan({ ...K, umurBacaanMs: -5000 }, 100_000, 100_000)).toBe("?");
   });
   it("tanpa bacaan → null", () => {
     expect(umurBacaan({ ...K, umurBacaanMs: null, utilisasiPersen: null, resetsAt: null, terbaca: false, status: "tak_terbaca" }, 0, 1)).toBeNull();
@@ -223,5 +236,104 @@ describe("AlirKuota", () => {
     await baca;
     await giliran();
     expect(log.kuota.every((k) => k.kuota.ambang === 70)).toBe(true);
+  });
+});
+
+describe("U12/U13: klasifikasi hasil tidak pasti (baca ulang, tanpa ulang kirim)", () => {
+  const kasus: [string, string, Record<string, unknown>][] = [
+    ["HTTP_5xx", "HTTP_500", {}],
+    ["HTTP_502", "HTTP_502", {}],
+    ["HTTP_200 (jawaban tak terbaca)", "HTTP_200", {}],
+    ["JARINGAN", "JARINGAN", {}],
+    ["JAWABAN_TIDAK_VALID", "JAWABAN_TIDAK_VALID", {}],
+    ["pasti:false", "APA_SAJA", { pasti: false }],
+  ];
+  for (const [nama, kode, x] of kasus) {
+    it(`${nama} → tidak pasti: peringatan, kuota dibaca ulang tepat sekali, kirim tidak diulang`, async () => {
+      const { alir, log } = dunia({ kirim: async () => galat(kode, x) });
+      await alir.atur(70, 80);
+      await giliran();
+      expect(log.kirim).toEqual([70]);
+      expect(log.baca).toBe(1);
+      expect(log.hasil.at(-1)).toEqual({ teks: `pesan ${kode} ${PESAN_AMBANG_TIDAK_PASTI}`, nada: "perhatian" });
+    });
+  }
+  it("HTTP_4xx / HTTP_2xx selain 200 / HTTP_5 digit: bukan tidak pasti (nada bahaya, tanpa peringatan)", async () => {
+    for (const kode of ["HTTP_400", "HTTP_403", "HTTP_201", "HTTP_5000"]) {
+      const { alir, log } = dunia({ kirim: async () => galat(kode) });
+      await alir.atur(70, 80);
+      await giliran();
+      expect(log.hasil.at(-1)).toEqual({ teks: `pesan ${kode}`, nada: "bahaya" });
+    }
+  });
+  it("tidak pasti dengan kuota dari server: dipakai, tanpa baca ulang", async () => {
+    const { alir, log } = dunia({ kirim: async () => galat("HTTP_503", { kuota: K }) });
+    await alir.atur(70, 80);
+    await giliran();
+    expect(log.kuota).toEqual([{ kuota: K, diterimaPada: 5000 }]);
+    expect(log.baca).toBe(0);
+  });
+});
+
+describe("P2: konfirmasi wajib (langkahForm)", () => {
+  const ctx = { plafon: 80, mengirim: false };
+  const awal = { nilai: "", konfirmasi: false };
+  const ketik = (s: typeof awal, n: string) => langkahForm(s, { tipe: "ketik", nilai: n }, ctx).form;
+
+  it("alur lengkap: ketik → ajukan → ya → tepat satu kirim", () => {
+    let s = ketik(awal, "70");
+    expect(langkahForm(s, { tipe: "ya" }, ctx).kirim).toBeNull(); // Ya tanpa konfirmasi tak mengirim
+    const a = langkahForm(s, { tipe: "ajukan" }, ctx);
+    expect(a).toEqual({ form: { nilai: "70", konfirmasi: true }, kirim: null }); // Ubah… hanya membuka konfirmasi
+    s = a.form;
+    const y = langkahForm(s, { tipe: "ya" }, ctx);
+    expect(y).toEqual({ form: { nilai: "70", konfirmasi: false }, kirim: 70 });
+    expect(langkahForm(y.form, { tipe: "ya" }, ctx).kirim).toBeNull(); // tak dobel
+  });
+  it("hanya aksi ya yang pernah menghasilkan kirim", () => {
+    for (const nilai of ["", "70", "0", "81", "x"]) for (const konfirmasi of [false, true])
+      for (const tipe of ["ketik", "ajukan", "batal", "selaras"] as const)
+        expect(langkahForm({ nilai, konfirmasi }, tipe === "ketik" ? { tipe, nilai: "70" } : { tipe }, ctx).kirim).toBeNull();
+  });
+  it("tak sah atau sedang mengirim: ajukan tidak membuka konfirmasi, ya tidak mengirim", () => {
+    for (const n of ["", "0", "81", "7.5"]) expect(langkahForm({ nilai: n, konfirmasi: false }, { tipe: "ajukan" }, ctx).form.konfirmasi).toBe(false);
+    expect(langkahForm({ nilai: "70", konfirmasi: false }, { tipe: "ajukan" }, { ...ctx, mengirim: true }).form.konfirmasi).toBe(false);
+    expect(langkahForm({ nilai: "70", konfirmasi: true }, { tipe: "ya" }, { ...ctx, mengirim: true }).kirim).toBeNull();
+  });
+  it("batal menutup konfirmasi tanpa kirim; mengetik menutupnya juga", () => {
+    const s = { nilai: "70", konfirmasi: true };
+    expect(langkahForm(s, { tipe: "batal" }, ctx)).toEqual({ form: { nilai: "70", konfirmasi: false }, kirim: null });
+    expect(ketik(s, "71").konfirmasi).toBe(false);
+  });
+  it("kunci form: konfirmasi terbuka lalu plafon turun (nilai tak sah) → selaras menutup, form bisa diedit; ya tak mengirim", () => {
+    const s = { nilai: "70", konfirmasi: true };
+    const turun = { plafon: 60, mengirim: false };
+    expect(langkahForm(s, { tipe: "ya" }, turun).kirim).toBeNull();
+    const r = langkahForm(s, { tipe: "selaras" }, turun);
+    expect(r.form).toEqual({ nilai: "70", konfirmasi: false });
+    // konfirmasi yang masih sah tidak ditutup
+    expect(langkahForm(s, { tipe: "selaras" }, ctx).form).toBe(s);
+  });
+});
+
+describe("V1: plafon dari view ke pengiriman", () => {
+  it("plafon dari keadaan terkini (dibatasi 100) diteruskan ke alir.atur", async () => {
+    const atur = vi.fn(async () => true);
+    expect(await aturDariView({ atur }, { kuota: { ...K, plafon: 80 }, diterimaPada: 1 }, 70)).toBe(true);
+    expect(atur).toHaveBeenLastCalledWith(70, 80);
+    await aturDariView({ atur }, { kuota: { ...K, plafon: 100 }, diterimaPada: 1 }, 90);
+    expect(atur).toHaveBeenLastCalledWith(90, 100);
+  });
+  it("tanpa keadaan → tidak mengirim", async () => {
+    const atur = vi.fn(async () => true);
+    expect(await aturDariView({ atur }, null, 70)).toBe(false);
+    expect(atur).not.toHaveBeenCalled();
+  });
+  it("end-to-end dengan AlirKuota: di atas plafon keadaan tidak dikirim, sama dengan plafon dikirim", async () => {
+    const { alir, log } = dunia();
+    const e = { kuota: { ...K, plafon: 80 }, diterimaPada: 1 };
+    expect(await aturDariView(alir, e, 81)).toBe(false);
+    expect(await aturDariView(alir, e, 80)).toBe(true);
+    expect(log.kirim).toEqual([80]);
   });
 });

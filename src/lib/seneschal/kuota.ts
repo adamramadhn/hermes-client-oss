@@ -49,10 +49,12 @@ export function umurTeks(ms: number): string {
 /**
  * Umur bacaan terhadap `sekarang`: waktu bacaan = (saat jawaban diterima) − `umurBacaanMs`, jadi umur terus
  * bertambah di layar tanpa menunggu muat ulang. `null` bila daemon belum pernah punya bacaan.
+ * `sekarang` dijepit ke `diterimaPada` (jam layar bisa tertinggal dari saat jawaban diterima, atau jam bergeser
+ * sedikit), jadi selisih negatif karena jitter tidak pernah tampil "?"; "?" hanya untuk data tak sah (NaN/negatif).
  */
 export function umurBacaan(k: KuotaPwa, diterimaPada: number, sekarang: number): string | null {
   if (k.umurBacaanMs === null) return null;
-  return umurTeks(sekarang - (diterimaPada - k.umurBacaanMs));
+  return umurTeks(Math.max(sekarang, diterimaPada) - (diterimaPada - k.umurBacaanMs));
 }
 
 /** Penyebab sesi baru ditahan; bisa lebih dari satu (jeda manual independen dari status kuota). */
@@ -90,6 +92,49 @@ export function cekAmbang(teks: string, plafon: number): CekAmbang {
   if (n < AMBANG_MIN) return { sah: false, alasan: `Ambang minimal ${AMBANG_MIN}%.` };
   if (n > plafon) return { sah: false, alasan: `Ambang maksimal ${plafon}% (plafon daemon).` };
   return { sah: true, nilai: n };
+}
+
+/** Keadaan isian form ambang (lokal di panel). */
+export interface FormAmbangKeadaan {
+  nilai: string;
+  /** true = langkah konfirmasi (Ya/Batal) sedang terbuka. */
+  konfirmasi: boolean;
+}
+export type AksiForm = { tipe: "ketik"; nilai: string } | { tipe: "ajukan" } | { tipe: "batal" } | { tipe: "ya" } | { tipe: "selaras" };
+
+/**
+ * Langkah form ambang (murni, diuji tanpa DOM). `kirim` bukan null HANYA pada "ya" dari langkah konfirmasi
+ * yang sah dan tidak sedang mengirim: tanpa menekan Ya tidak pernah ada permintaan `atur_ambang`.
+ * "selaras": konfirmasi yang nilainya tak lagi sah (mis. plafon turun saat polling) ditutup, form kembali
+ * bisa diedit.
+ */
+export function langkahForm(
+  s: FormAmbangKeadaan,
+  a: AksiForm,
+  k: { plafon: number; mengirim: boolean }
+): { form: FormAmbangKeadaan; kirim: number | null } {
+  const cek = cekAmbang(s.nilai, k.plafon);
+  switch (a.tipe) {
+    case "ketik":
+      return { form: { nilai: a.nilai, konfirmasi: false }, kirim: null };
+    case "ajukan":
+      return { form: cek.sah && !k.mengirim ? { ...s, konfirmasi: true } : s, kirim: null };
+    case "batal":
+      return { form: k.mengirim ? s : { ...s, konfirmasi: false }, kirim: null };
+    case "ya":
+      return s.konfirmasi && cek.sah && !k.mengirim ? { form: { ...s, konfirmasi: false }, kirim: cek.nilai } : { form: s, kirim: null };
+    case "selaras":
+      return { form: s.konfirmasi && !cek.sah ? { ...s, konfirmasi: false } : s, kirim: null };
+  }
+}
+
+/** Plafon yang dipakai tampilan (form + pengiriman) berasal dari kuota terakhir: satu sumber, `batasAmbang`. */
+export const plafonTampilan = (e: KeadaanKuota | null): number | null => (e ? batasAmbang(e.kuota) : null);
+
+/** Dipanggil view saat Ya ditekan: memakai plafon keadaan terkini; tanpa keadaan → tidak mengirim. */
+export function aturDariView(alir: Pick<AlirKuota, "atur">, e: KeadaanKuota | null, ambang: number): Promise<boolean> {
+  const plafon = plafonTampilan(e);
+  return plafon === null ? Promise.resolve(false) : alir.atur(ambang, plafon);
 }
 
 export const pesanAmbangOk = (k: KuotaPwa) => `Ambang diubah: tersimpan ${k.ambangTersimpan}%, efektif ${k.ambang}%.`;

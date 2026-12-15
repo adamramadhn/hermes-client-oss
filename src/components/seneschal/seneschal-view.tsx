@@ -11,7 +11,7 @@ import { ambilArahan, ambilKuota, ambilStatus, ambilTugas, kirimAmbang, kirimAra
 import type { ArahanPwa, OpKendali, StatusPwa, TargetHenti } from "@/lib/seneschal/kontrak";
 import { AlirSeneschal } from "@/lib/seneschal/alir";
 import { AlirArahan, hitungArahan, type Penyimpanan } from "@/lib/seneschal/arahan";
-import { AlirKuota, type KeadaanKuota } from "@/lib/seneschal/kuota";
+import { AlirKuota, aturDariView, type KeadaanKuota } from "@/lib/seneschal/kuota";
 import { langkahAlur, type Alur, type Langkah, type Nada } from "@/lib/seneschal/tampilan";
 
 /** /seneschal — pantau & kendalikan daemon Seneschal (M6 minimal). Status tiap 15 dtk saat terlihat. */
@@ -87,7 +87,17 @@ export function SeneschalView() {
   if (kuotaRef.current === null) {
     kuotaRef.current = new AlirKuota(
       { ambilKuota, kirimAmbang },
-      { dukung: setDukungKuota, kuota: setKeadaanKuota, galat: setGalatKuota, mengirim: setMengirimKuota, hasil: setHasilKuota }
+      {
+        dukung: setDukungKuota,
+        // Jam layar tak boleh tertinggal dari saat jawaban diterima (umur bacaan tak "?" sampai interval berikutnya).
+        kuota: (k) => {
+          setSekarang(Math.max(Date.now(), k.diterimaPada));
+          setKeadaanKuota(k);
+        },
+        galat: setGalatKuota,
+        mengirim: setMengirimKuota,
+        hasil: setHasilKuota,
+      }
     );
   }
   const alirKuota = kuotaRef.current;
@@ -157,7 +167,7 @@ export function SeneschalView() {
               mengirim: mengirimKuota,
               hasil: hasilKuota,
               sekarang,
-              onAtur: (a) => keadaanKuota && void alirKuota.atur(a, Math.min(keadaanKuota.kuota.plafon, 100)),
+              onAtur: (a) => void aturDariView(alirKuota, keadaanKuota, a),
             }}
             arahan={{
               dukung: dukungArahan,

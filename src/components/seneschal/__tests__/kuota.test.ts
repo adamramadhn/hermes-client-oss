@@ -134,6 +134,28 @@ describe("KuotaPanel: form ambang (aksesibel)", () => {
   });
 });
 
+describe("KuotaPanel: form tak terkunci & tata letak 320 px", () => {
+  it("konfirmasi terbuka tetapi plafon turun hingga nilai tak sah: tanpa grup konfirmasi, input aktif, Ubah… tampil", () => {
+    const h = html(props({ plafon: 60 }, { awalForm: { nilai: "70", konfirmasi: true } }));
+    expect(h).not.toContain("kuota-konfirmasi");
+    expect(h).toContain('data-testid="kuota-ubah"');
+    expect(h).not.toMatch(/data-testid="kuota-ambang"[^>]*disabled=""|disabled=""[^>]*data-testid="kuota-ambang"/);
+  });
+  it("konfirmasi sah: grup dapat difokus (tabindex -1), input nonaktif, Ubah… tersembunyi", () => {
+    const h = html(props({}, { awalForm: { nilai: "70", konfirmasi: true } }));
+    expect(h).toMatch(/<div[^>]*tabindex="-1"[^>]*data-testid="kuota-konfirmasi"/);
+    expect(h).not.toContain('data-testid="kuota-ubah"');
+  });
+  it("pill penahan boleh membungkus (tanpa whitespace-nowrap / shrink-0) dan tiap kolom dl min-w-0", () => {
+    const h = html(props({ status: "tak_terbaca", jedaManual: true }));
+    const pill = /<span class="([^"]*)"><span data-testid="kuota-penahan-tak_terbaca"/.exec(h)?.[1] ?? "";
+    expect(pill).toContain("whitespace-normal");
+    expect(pill).toContain("max-w-full");
+    expect(pill).not.toMatch(/whitespace-nowrap|(^| )shrink-0/);
+    expect(h).toContain("[&amp;&gt;div]:min-w-0");
+  });
+});
+
 describe("KuotaPanel: degradasi", () => {
   it("daemon belum mendukung v4: hanya catatan, tanpa form", () => {
     const h = html(props({}, { dukung: false, keadaan: null }));
