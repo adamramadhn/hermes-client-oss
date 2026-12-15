@@ -1,6 +1,7 @@
 import { originAllowed } from "@/lib/ledger/handler";
-import { bacaArahan, bacaStatus, bacaTugas, kirimArahan, panggil, type Galat, type OpsiKlien } from "@/lib/seneschal/klien";
+import { aturAmbang, bacaArahan, bacaKuota, bacaStatus, bacaTugas, kirimArahan, panggil, type Galat, type OpsiKlien } from "@/lib/seneschal/klien";
 import {
+  ambangSah,
   KODE_TIDAK_PASTI,
   OP_KENDALI,
   RE_KUNCI_ARAHAN,
@@ -18,6 +19,8 @@ import {
  * - POST /api/seneschal/kendali → `jeda` | `lanjut` | `reset_harian` | `henti_paksa` (slot)
  * - GET  /api/seneschal/arahan  → `arahan_daftar` (v3)
  * - POST /api/seneschal/arahan  → `arahan` (v3) `{teks, kunci}`: same-origin wajib seperti kendali, ≤ 8 KiB
+ * - GET  /api/seneschal/kuota   → `kuota` (v4); daemon lama → 501 `VERSI_TIDAK_DIDUKUNG` (UI menandai "belum didukung")
+ * - POST /api/seneschal/kuota   → `atur_ambang` (v4) `{ambang: 1..100}`: kendali (same-origin wajib, ≤ 1 KiB)
  * JSON dari browser tidak pernah diteruskan: body POST diurai ke enum tervalidasi lalu baris
  * permintaan dibangun ulang (kontrak.ts `barisPermintaan`). POST wajib same-origin (R6: `Origin` =
  * host aplikasi DAN `Sec-Fetch-Site: same-origin`), JSON, ≤ 1 KiB; henti paksa wajib `konfirmasi`.
@@ -47,6 +50,7 @@ export const PESAN_GALAT: Record<Galat | "INPUT_TIDAK_VALID" | "LINTAS_SITUS", s
   GAGAL_INTERNAL: "Daemon gagal menjalankan operasi.",
   KUNCI_BENTROK: "Kunci arahan sudah dipakai untuk teks lain; arahan TIDAK dibuat. Kirim ulang sebagai arahan baru.",
   ANTREAN_ARAHAN_PENUH: "Terlalu banyak arahan menunggu perencana; tunggu sampai diproses.",
+  AMBANG_DI_ATAS_PLAFON: "Ambang di atas plafon yang diizinkan daemon; ambang TIDAK diubah.",
   INPUT_TIDAK_VALID: "Permintaan tidak valid.",
   LINTAS_SITUS: "Permintaan lintas situs ditolak.",
 };
@@ -63,6 +67,7 @@ const STATUS_HTTP: Partial<Record<Galat, number>> = {
   KUNCI_BENTROK: 409,
   ANTREAN_ARAHAN_PENUH: 429,
   VERSI_TIDAK_DIDUKUNG: 501,
+  AMBANG_DI_ATAS_PLAFON: 409,
 };
 
 export interface DepsSeneschal {
@@ -191,6 +196,51 @@ export async function handleKendali(req: Request, deps: DepsSeneschal = {}): Pro
   if (!tidakPastiDari(r.galat)) return gagal(r.galat, { pasti: true });
   const s = await bacaStatus(deps.klien);
   return gagal(r.galat, { pasti: false, status: s.ok ? s.hasil : null });
+}
+
+/** GET /api/seneschal/kuota → `kuota` (v4). Daemon lama → 501 `VERSI_TIDAK_DIDUKUNG` (tanpa mundur versi). */
+export async function handleKuota(req?: Request, deps: DepsSeneschal = {}): Promise<Response> {
+  const tolak = tolakLintasSitusBaca(req, deps);
+  if (tolak) return tolak;
+  const r = await bacaKuota(deps.klien);
+  if (!r.ok) {
+    deps.log?.(`[seneschal] kuota → ${r.galat}`);
+    return gagal(r.galat);
+  }
+  return json(200, { ok: true, kuota: r.hasil });
+}
+
+/** Body POST atur ambang → `{ambang}` bilangan bulat 1..100 (hanya kunci `ambang`), atau null. Plafon dicek daemon. */
+export function uraiAmbang(body: unknown): { ambang: number } | null {
+  if (typeof body !== "object" || body === null || Array.isArray(body) || Object.getPrototypeOf(body) !== Object.prototype) return null;
+  const b = body as Record<string, unknown>;
+  const kunci = Object.keys(b);
+  if (kunci.length !== 1 || kunci[0] !== "ambang" || !ambangSah(b.ambang)) return null;
+  return { ambang: b.ambang };
+}
+
+/**
+ * POST /api/seneschal/kuota → `atur_ambang`. Perlindungan sama dengan kendali (same-origin + JSON + ≤ 1 KiB,
+ * validasi sebelum socket). Hasil tidak pasti: kuota dibaca lagi, TIDAK diulang otomatis.
+ */
+export async function handleAturAmbang(req: Request, deps: DepsSeneschal = {}): Promise<Response> {
+  const tolak = tolakPost(req, deps, "atur_ambang");
+  if (tolak) return tolak;
+  const teks = await bacaBody(req);
+  let a: { ambang: number } | null = null;
+  try {
+    a = teks === null ? null : uraiAmbang(JSON.parse(teks));
+  } catch {
+    a = null;
+  }
+  if (!a) return json(400, { ok: false, galat: "INPUT_TIDAK_VALID", pesan: PESAN_GALAT.INPUT_TIDAK_VALID });
+  deps.log?.(`[seneschal] atur_ambang ${a.ambang}`);
+  const r = await aturAmbang(a.ambang, deps.klien);
+  if (r.ok) return json(200, { ok: true, kuota: r.hasil });
+  deps.log?.(`[seneschal] atur_ambang → ${r.galat}`);
+  if (!tidakPastiDari(r.galat)) return gagal(r.galat, { pasti: true });
+  const k = await bacaKuota(deps.klien);
+  return gagal(r.galat, { pasti: false, kuota: k.ok ? k.hasil : null });
 }
 
 /** GET /api/seneschal/arahan → `arahan_daftar` (v3). Daemon lama → 501 `VERSI_TIDAK_DIDUKUNG` (UI menyembunyikan kotak). */

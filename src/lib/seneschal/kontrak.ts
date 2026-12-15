@@ -1,5 +1,5 @@
 /**
- * Kontrak API daemon Seneschal ↔ PWA v1 + v2 + v3 (seneschal `docs/api-pwa.md`,
+ * Kontrak API daemon Seneschal ↔ PWA v1 + v2 + v3 + v4 (seneschal `docs/api-pwa.md`,
  * `packages/orchestrator/src/pwa/kontrak.ts`). Aturan validasi jawaban DISALIN dari daemon
  * (`statusSah`, `tugasSah`, `jawabanSah`): bentuk persis per versi, tanpa kunci tambahan, hanya
  * id/enum/angka/SHA/waktu. Perubahan kontrak (v3) wajib memperbarui berkas ini; perubahan diam-diam
@@ -13,6 +13,11 @@
  * lama tetap diminta v2 (dengan jatuh ke v1); HANYA op arahan memakai v3, tanpa versi mundur: daemon yang
  * menjawab VERSI_TIDAK_DIDUKUNG belum mendukung arahan (UI menyembunyikan kotaknya).
  *
+ * v4 = v3 + op `kuota` (baca: ringkasan kuota mingguan/ambang/probe) dan `atur_ambang` (tulis: `{ambang: 1..100}`,
+ * di atas plafon root → `AMBANG_DI_ATAS_PLAFON`). Bentuk op v1-v3 di v4 identik, jadi op lama tetap diminta v2;
+ * HANYA op kuota memakai v4, tanpa versi mundur: `VERSI_TIDAK_DIDUKUNG` = daemon belum mendukung kuota (UI
+ * menandai panelnya). Op v4 pada v1-v3 = `OP_TIDAK_DIKENAL` di daemon (tak pernah dikirim dari sini).
+ *
  * Dipakai server (route handler) dan browser (validasi ulang); tidak ada teks bebas dari daemon.
  */
 
@@ -20,15 +25,19 @@
 export const VERSI_API_PWA = 2;
 /** Versi op arahan (hanya v3). */
 export const VERSI_ARAHAN = 3;
-export const VERSI_DIDUKUNG = [1, 2, 3] as const;
+/** Versi op kuota (hanya v4). */
+export const VERSI_KUOTA = 4;
+export const VERSI_DIDUKUNG = [1, 2, 3, 4] as const;
 export type VersiPwa = (typeof VERSI_DIDUKUNG)[number];
 export const OP_BACA = ["status", "tugas"] as const;
 export const OP_KENDALI = ["jeda", "lanjut", "reset_harian", "henti_paksa"] as const;
 export const OP_ARAHAN = ["arahan", "arahan_daftar"] as const;
+export const OP_KUOTA = ["kuota", "atur_ambang"] as const;
 export type OpBaca = (typeof OP_BACA)[number];
 export type OpKendali = (typeof OP_KENDALI)[number];
 export type OpArahan = (typeof OP_ARAHAN)[number];
-export type OpPwa = OpBaca | OpKendali | OpArahan;
+export type OpKuota = (typeof OP_KUOTA)[number];
+export type OpPwa = OpBaca | OpKendali | OpArahan | OpKuota;
 
 export const SLOT = ["p1", "p2", "rev", "plan"] as const;
 export type Slot = (typeof SLOT)[number];
@@ -58,6 +67,8 @@ export const KODE_DAEMON = [
   "KUNCI_BENTROK",
   /** v3 `arahan`: sudah 10 arahan `baru` menunggu perencana (pasti: tak ada yang dibuat). */
   "ANTREAN_ARAHAN_PENUH",
+  /** v4 `atur_ambang`: bilangan bulat 1..100 tetapi di atas plafon root; ambang tidak diubah (pasti). */
+  "AMBANG_DI_ATAS_PLAFON",
 ] as const;
 export type KodeDaemon = (typeof KODE_DAEMON)[number];
 
@@ -90,6 +101,33 @@ export const BATAS_MAKS_HARIAN = 10_000;
 export const BATAS_TUGAS = 200;
 /** `MAKS_PUTARAN_ALUR` daemon (daemon/fase.ts): 0 = putaran pertama, 1..3 = perbaikan. */
 export const MAKS_PUTARAN = 3;
+
+export const STATUS_KUOTA = ["normal", "ambang", "tak_terbaca"] as const;
+export type StatusKuota = (typeof STATUS_KUOTA)[number];
+/** `BATAS_PROBE_PWA` daemon: batas atas anggaran probe harian. */
+export const BATAS_PROBE = 1000;
+/** Batas ambang/plafon (bilangan bulat 1..100). */
+export const AMBANG_MIN = 1;
+export const AMBANG_MAKS = 100;
+
+/**
+ * Jawaban `kuota` dan `atur_ambang` (v4). `terbaca` ⇔ `status` ≠ `tak_terbaca`. `ambang` = efektif = min(`ambangTersimpan`,
+ * `plafon`). `status` `ambang` = sesi baru ditahan karena kuota; `jedaManual` = jeda pemilik (independen).
+ * `utilisasiPersen`/`resetsAt`/`umurBacaanMs`: ketiganya ada atau ketiganya null.
+ */
+export interface KuotaPwa {
+  terbaca: boolean;
+  utilisasiPersen: number | null;
+  resetsAt: string | null;
+  umurBacaanMs: number | null;
+  ambang: number;
+  ambangTersimpan: number;
+  plafon: number;
+  status: StatusKuota;
+  jedaManual: boolean;
+  probeSisaHariIni: number;
+  probeMaksHarian: number;
+}
 
 export interface StatusPwa {
   jeda: { terjeda: boolean; sebab: (typeof SEBAB_JEDA)[number] | null };
@@ -289,6 +327,7 @@ export function daftarArahanSah(x: unknown): x is ArahanPwa[] {
 /** Validasi `hasil` untuk op dan versi (sama dengan `jawabanSah` daemon). Tak pernah melempar. */
 export function hasilSah(op: OpPwa, x: unknown, v: VersiPwa = VERSI_API_PWA): boolean {
   try {
+    if (op === "kuota" || op === "atur_ambang") return v >= 4 && kuotaSah(x);
     if (op === "arahan") return v >= 3 && hasilArahanSah(x);
     if (op === "arahan_daftar") return v >= 3 && polos(x) && kunciPas(x, ["arahan"]) && daftarArahanSah(x.arahan);
     if (op === "tugas") {
@@ -296,6 +335,52 @@ export function hasilSah(op: OpPwa, x: unknown, v: VersiPwa = VERSI_API_PWA): bo
       return daftarTugasSah(x.tugas, v);
     }
     return statusSah(x);
+  } catch {
+    return false;
+  }
+}
+
+const KUNCI_KUOTA = [
+  "terbaca",
+  "utilisasiPersen",
+  "resetsAt",
+  "umurBacaanMs",
+  "ambang",
+  "ambangTersimpan",
+  "plafon",
+  "status",
+  "jedaManual",
+  "probeSisaHariIni",
+  "probeMaksHarian",
+];
+const persen1 = (x: unknown): x is number =>
+  typeof x === "number" && Number.isFinite(x) && x >= 0 && x <= 150 && Math.abs(x * 10 - Math.round(x * 10)) < 1e-9;
+/** Bilangan bulat JSON 1..100 (ambang/plafon; aturan `persenBulat` daemon). */
+export const ambangSah = (x: unknown): x is number => Number.isSafeInteger(x) && (x as number) >= AMBANG_MIN && (x as number) <= AMBANG_MAKS;
+
+/** Hasil `kuota`/`atur_ambang` sah (aturan `kuotaSah` daemon persis, tanpa kunci tambahan). Tak pernah melempar. */
+export function kuotaSah(x: unknown): x is KuotaPwa {
+  try {
+    if (!polos(x) || !kunciPas(x, KUNCI_KUOTA)) return false;
+    if (
+      typeof x.terbaca !== "boolean" ||
+      typeof x.jedaManual !== "boolean" ||
+      !salahSatu(STATUS_KUOTA, x.status) ||
+      x.terbaca !== (x.status !== "tak_terbaca") ||
+      !ambangSah(x.ambang) ||
+      !ambangSah(x.ambangTersimpan) ||
+      !ambangSah(x.plafon) ||
+      x.ambang !== Math.min(x.ambangTersimpan, x.plafon) ||
+      !bulat(x.probeMaksHarian, BATAS_PROBE) ||
+      !bulat(x.probeSisaHariIni, x.probeMaksHarian)
+    )
+      return false;
+    if (x.utilisasiPersen !== null && !persen1(x.utilisasiPersen)) return false;
+    if (x.resetsAt !== null && !(typeof x.resetsAt === "string" && RE_WAKTU.test(x.resetsAt))) return false;
+    if (x.umurBacaanMs !== null && !bulat(x.umurBacaanMs, Number.MAX_SAFE_INTEGER)) return false;
+    const ada = [x.utilisasiPersen, x.resetsAt, x.umurBacaanMs].map((v) => v !== null);
+    if (!ada.every((v) => v === ada[0])) return false;
+    return !x.terbaca || ada[0] === true;
   } catch {
     return false;
   }
@@ -341,6 +426,21 @@ export function barisPermintaan(id: string, op: OpPwa, slot?: TargetHenti, v: Ve
   }
   if (slot !== undefined) throw new Error("arg hanya untuk henti_paksa");
   return `${JSON.stringify({ v, id, op })}\n`;
+}
+
+/**
+ * Baris permintaan op kuota (v4). `kuota` tanpa arg; `atur_ambang` wajib `ambang` bilangan bulat 1..100 (plafon
+ * dicek daemon). Tak pernah meneruskan input mentah; melempar bila tidak sah.
+ */
+export function barisKuota(id: string, op: OpKuota, ambang?: number): string {
+  if (!RE_ID.test(id)) throw new Error("id tidak sah");
+  if (op === "kuota") {
+    if (ambang !== undefined) throw new Error("kuota tanpa arg");
+    return `${JSON.stringify({ v: VERSI_KUOTA, id, op })}\n`;
+  }
+  if (op !== "atur_ambang") throw new Error("op tidak sah");
+  if (!ambangSah(ambang)) throw new Error("ambang tidak sah");
+  return `${JSON.stringify({ v: VERSI_KUOTA, id, op, arg: { ambang } })}\n`;
 }
 
 /**

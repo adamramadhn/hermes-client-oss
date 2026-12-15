@@ -117,6 +117,7 @@ tanpa baris di tes dan di sini membuat tes gagal (di runtime tetap jatuh ke CF A
 | `/api/ledger/[...path]` | CF Access | Diverifikasi middleware **dan** handler ledger sendiri (modul sama, lihat `ledger.md`) |
 | `/api/seneschal/arahan` | CF Access | Arahan baru ke perencana Seneschal: GET daftar (baca), POST `{teks, kunci}` wajib `Origin` = host + `Sec-Fetch-Site: same-origin` (R6). Lihat [`seneschal-pwa.md`](seneschal-pwa.md) |
 | `/api/seneschal/kendali` | CF Access | Kendali daemon Seneschal (jeda/lanjut/reset harian/henti paksa); juga wajib `Origin` = host + `Sec-Fetch-Site: same-origin` (R6). Lihat [`seneschal-pwa.md`](seneschal-pwa.md) |
+| `/api/seneschal/kuota` | CF Access | Kuota mingguan daemon Seneschal (v4): GET baca, POST `{ambang}` (atur ambang, kendali) wajib `Origin` = host + `Sec-Fetch-Site: same-origin` (R6) |
 | `/api/seneschal/status` | CF Access | Status daemon Seneschal (baca) |
 | `/api/seneschal/tugas` | CF Access | Daftar task/PR daemon Seneschal (baca) |
 | `/api/t3/link` | Bearer link T3 | Dipanggil **agent Hermes dari loopback** setelah `t3 thread start`, dengan `Authorization: Bearer` yang dibandingkan konstan-waktu dengan berkas token 0600 **terpisah dari token widget** (`src/lib/t3/link-auth.ts`); bukan lewat Cloudflare Access. Diperiksa di handler **sebelum body dibaca**, gagal-tertutup (lihat bawah). Hanya menulis berkas link (`thread_id` divalidasi ketat, dibatasi `MAX_T3_LINKS` = 500 entri); tidak meneruskan perintah ke Hermes |

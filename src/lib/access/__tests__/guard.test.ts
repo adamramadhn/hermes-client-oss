@@ -305,6 +305,7 @@ const KEPUTUSAN: Record<string, AksesRute> = {
   "/api/ledger/[...path]": "cf-access",
   "/api/seneschal/arahan": "cf-access",
   "/api/seneschal/kendali": "cf-access",
+  "/api/seneschal/kuota": "cf-access",
   "/api/seneschal/status": "cf-access",
   "/api/seneschal/tugas": "cf-access",
   "/api/t3/link": "bearer-t3-link",
