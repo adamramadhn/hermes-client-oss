@@ -405,7 +405,9 @@ describe("route /api/seneschal/kuota — batas body 1 KiB (route.ts sebenarnya)"
 
   it("batas dihitung dalam byte, bukan karakter: 600 karakter 2-byte (1200 byte) ditolak", async () => {
     await denganSocketHilang(async () => {
-      const body = `{"ambang":70,"x":"${"é".repeat(600)}"}`;
+      // Sah selain ukuran: kunci ganda, JSON.parse memakai yang terakhir → {ambang: 70}.
+      const body = `{"ambang":"${"é".repeat(600)}","ambang":70}`;
+      expect(JSON.parse(body)).toEqual({ ambang: 70 });
       expect(body.length).toBeLessThan(1024);
       expect(new TextEncoder().encode(body).length).toBeGreaterThan(1024);
       expect((await POST(post(body))).status).toBe(400);

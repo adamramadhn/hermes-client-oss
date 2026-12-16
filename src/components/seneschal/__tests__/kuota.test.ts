@@ -94,7 +94,7 @@ describe("KuotaPanel: status penahan", () => {
 describe("KuotaPanel: form ambang (aksesibel)", () => {
   it("label terhubung, input bilangan bulat bounded ke plafon, bantuan terhubung", () => {
     const h = html(props());
-    expect(h).toContain('<label for="kuota-ambang"');
+    expect(h).toContain(' for="kuota-ambang"');
     expect(h).toMatch(/id="kuota-ambang"[^>]*type="number"|type="number"[^>]*id="kuota-ambang"/);
     expect(h).toContain('min="1"');
     expect(h).toContain('max="80"');
@@ -163,6 +163,17 @@ const nonaktif = (h: string, id: string) => {
   expect(t, `elemen ${id} harus ada`).not.toBeNull();
   return /\sdisabled=""/.test(t!);
 };
+
+describe("KuotaPanel: form sebagai cadangan fokus", () => {
+  it("form tabindex -1, bernama (aria-labelledby ke label) dan punya cincin fokus", () => {
+    const h = html(props());
+    const f = /<form[^>]*>/.exec(h)?.[0] ?? "";
+    expect(f).toContain('tabindex="-1"');
+    expect(f).toContain('aria-labelledby="kuota-ambang-label"');
+    expect(f).toContain("focus-visible:ring-2");
+    expect(h).toMatch(/<label id="kuota-ambang-label" for="kuota-ambang"/);
+  });
+});
 
 describe("KuotaPanel: atribut disabled", () => {
   it("kosong: input aktif, Ubah… nonaktif", () => {

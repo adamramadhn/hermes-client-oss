@@ -100,14 +100,15 @@ function FormAmbang({ plafon, ambang, mengirim, onAtur, awal }: { plafon: number
     <form
       ref={formRef}
       tabIndex={-1}
+      aria-labelledby="kuota-ambang-label"
       data-testid="kuota-form"
-      className="flex flex-col gap-2 rounded-[12px] bg-surface-2/60 p-3.5 outline-none"
+      className="flex flex-col gap-2 rounded-[12px] bg-surface-2/60 p-3.5 outline-none focus-visible:ring-2 focus-visible:ring-ring"
       onSubmit={(e) => {
         e.preventDefault();
         jalankan({ tipe: "ajukan" });
       }}
     >
-      <label htmlFor="kuota-ambang" className="text-[13px] font-semibold text-text-primary">
+      <label id="kuota-ambang-label" htmlFor="kuota-ambang" className="text-[13px] font-semibold text-text-primary">
         Ubah ambang kuota (%)
       </label>
       <div className="flex flex-wrap items-start gap-2">
