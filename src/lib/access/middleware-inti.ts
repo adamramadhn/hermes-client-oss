@@ -5,7 +5,8 @@ import { guardRequest, type GuardDeps } from "@/lib/access/guard";
 
 /**
  * Isi `src/middleware.ts`, dipisah agar bisa diuji dengan dependensi guard (JWKS uji):
- * 1. guard (default-deny MG) — tolak SEBELUM body dibaca;
+ * 1. guard (default-deny MG) — tolak SEBELUM body dibaca oleh kode ini (Next 16 tetap menunggu body
+ *    habis sebelum jawaban terkirim: finalize() di-await; lihat body-middleware.ts);
  * 2. habiskan body (body-middleware.ts) agar handler rute tidak menerima body yang
  *    masih di-tee Next (500 "Response body object should not be disturbed or locked").
  */

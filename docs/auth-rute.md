@@ -29,8 +29,12 @@ memanggil `/api/gw/*` langsung dan memerintah Hermes (seneschal `docs/fase-3-ork
   (Next 16.x meng-`await`-nya, jadi balapan itu hilang; langkah ini dipertahankan sebagai sabuk
   pengaman dan karena guard 413 di bawah tetap diperlukan); di 15.5 tanpa langkah ini, body yang belum selesai diunggah saat middleware kembali membuat handler
   gagal **500** `TypeError: Response body object should not be disturbed or locked` (upload
-  gambar/audio dari HP; soal waktu, bukan ukuran). Permintaan yang ditolak guard tidak menunggu
-  body. Body > 32 MB → 413 dari middleware (Content-Length, atau salinan mendekati batas bila
+  gambar/audio dari HP; soal waktu, bukan ukuran). Permintaan yang ditolak guard tidak dibaca body-nya
+  oleh kode kita; di Next 15 ditolak seketika, tetapi **di Next 16 jawaban 401/403/503/413 baru
+  dikirim setelah klien selesai mengirim seluruh body** (`finalize()` di-await; terukur: 401 setelah
+  1 MB penuh, 503 setelah 40 MB penuh pada server hasil build). Di produksi ini ditahan di nginx
+  (request buffering aktif + batas `client_max_body_size`); yang terpapar hanya loopback `:3900`
+  (user lokal host). Body > 32 MB → 413 dari middleware (Content-Length, atau salinan mendekati batas bila
   chunked); Content-Length ≠ body yang diterima → 400. GET/HEAD tidak terpengaruh.
 
 | Hasil | Status | Body `/api/*` |

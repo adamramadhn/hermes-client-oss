@@ -135,20 +135,20 @@ interface Kirim {
   chunked?: boolean;
 }
 
-/** POST ke /api/gw/attach; `selesaiTulis` = body sudah habis dikirim SEBELUM respons tiba? */
-function kirim(o: Kirim): Promise<{ status: number; json: Record<string, unknown>; selesaiTulis: boolean }> {
+/** POST ke /api/gw/attach; `terkirim`/`total` = byte body yang sudah ditulis klien PADA SAAT respons tiba. */
+function kirim(o: Kirim): Promise<{ status: number; json: Record<string, unknown>; terkirim: number; total: number }> {
   const { tipe, body } = multipart(o.file);
   return new Promise((resolve, reject) => {
-    let selesaiTulis = false;
+    let terkirim = 0;
     const headers: Record<string, string> = { "content-type": tipe };
     if (o.jwt) headers[CF_HEADER] = o.jwt;
     if (!o.chunked) headers["content-length"] = String(body.length);
     const q = http.request({ socketPath: sock, method: "POST", path: "/api/gw/attach", headers }, (res) => {
-      const sudah = selesaiTulis;
+      const sudah = terkirim;
       const parts: Buffer[] = [];
       res.on("data", (c: Buffer) => parts.push(c));
       res.on("end", () =>
-        resolve({ status: res.statusCode ?? 0, json: JSON.parse(Buffer.concat(parts).toString() || "{}"), selesaiTulis: sudah })
+        resolve({ status: res.statusCode ?? 0, json: JSON.parse(Buffer.concat(parts).toString() || "{}"), terkirim: sudah, total: body.length })
       );
     });
     q.on("error", (e: NodeJS.ErrnoException) => (e.code === "EPIPE" || e.code === "ECONNRESET" ? undefined : reject(e)));
@@ -157,12 +157,12 @@ function kirim(o: Kirim): Promise<{ status: number; json: Record<string, unknown
     const tulis = () => {
       if (q.destroyed) return;
       if (i >= body.length) {
-        selesaiTulis = true;
         q.end();
         return;
       }
       const akhir = o.jeda ? i + POTONG : body.length;
       q.write(body.subarray(i, akhir));
+      terkirim = Math.min(akhir, body.length);
       i = akhir;
       setTimeout(tulis, o.jeda ?? 0);
     };
@@ -231,12 +231,19 @@ describe("upload di balik middleware Node", () => {
     expect(r.json).toEqual({ sha: sha(g), size: g.length, sesi: "s1" });
   });
 
-  it("tanpa JWT: 401 SEBELUM body selesai dikirim (guard tidak menunggu body)", async () => {
-    middlewareAktif = middlewareBaru;
-    const r = await kirim({ file: randomBytes(1024 * 1024), jeda: 10 });
-    expect(r.status).toBe(401);
-    expect(r.selesaiTulis).toBe(false);
-  });
+  it(
+    finalizeDiAwait
+      ? "tanpa JWT: 401 baru tiba SETELAH seluruh body terkirim (Next >= 16 meng-await finalize)"
+      : "tanpa JWT: 401 SEBELUM body selesai dikirim (Next 15: guard tidak menunggu body)",
+    async () => {
+      middlewareAktif = middlewareBaru;
+      const r = await kirim({ file: randomBytes(1024 * 1024), jeda: 10 });
+      expect(r.status).toBe(401);
+      // Diukur saat respons tiba (bukan setelah byte terakhir): Next 16 → body penuh; Next 15 → sebagian.
+      if (finalizeDiAwait) expect(r.terkirim).toBe(r.total);
+      else expect(r.terkirim).toBeLessThan(r.total);
+    }
+  );
 });
 
 describe("habiskanBody", () => {

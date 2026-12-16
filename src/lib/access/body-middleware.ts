@@ -3,6 +3,11 @@
  *
  * Catatan: Next 16.x meng-`await` finalize() sehingga balapan di bawah tidak lagi terjadi; pengurasan
  * dipertahankan sebagai sabuk pengaman, dan guard 413 tetap wajib (body > batas tee terpotong diam-diam).
+ * EFEK SAMPING Next 16: karena finalize() di-await, SETIAP permintaan ber-body (juga yang ditolak
+ * guard: 401/403/503/413) baru dijawab setelah klien selesai mengirim seluruh body (terukur: 401
+ * setelah 1 MB penuh; di Next 15 sudah setelah ±128 KiB). Penolakan dini di sini tidak lagi menghemat
+ * bandwidth/waktu. Pertahanan sebenarnya ada di nginx (request buffering + client_max_body_size) di
+ * depan aplikasi; yang terpapar hanya loopback :3900 (user lokal host).
  *
  * Masalah (Next 15.5.29, middleware runtime Node.js, produksi): untuk setiap permintaan ber-body,
  * `next-server.js` men-tee body asli (`getCloneableBody().cloneBodyStream()`, server/body-streams.js):
@@ -18,7 +23,8 @@
  * hanya setelah body asli `end`, jadi saat middleware kembali janji `end` sudah selesai dan
  * kelanjutan `finalize` (antre lebih dulu) mengganti body sebelum handler membacanya.
  * Biaya: body sudah disalin penuh oleh Next (salinan B); salinan A hanya dibaca lalu dibuang.
- * Permintaan yang ditolak guard TIDAK dibaca body-nya (penolakan tetap seketika).
+ * Permintaan yang ditolak guard TIDAK dibaca body-nya oleh kode ini (di Next 15 penolakan seketika;
+ * di Next 16 tetap menunggu body habis, lihat catatan di atas).
  *
  * Di atas batas tee (`proxyClientMaxBodySize`) Next memotong kedua salinan dan salinan A
  * berakhir SEBELUM body asli: perlombaan yang sama kembali. Karena itu body di atas batas ditolak
