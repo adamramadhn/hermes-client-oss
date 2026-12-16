@@ -231,6 +231,20 @@ describe("upload di balik middleware Node", () => {
     expect(r.json).toEqual({ sha: sha(g), size: g.length, sesi: "s1" });
   });
 
+  it("JWT valid + body di atas batas (Content-Length) → 413 lewat prosesMiddleware", async () => {
+    middlewareAktif = middlewareBaru;
+    const r = await kirim({ file: randomBytes(BATAS_BODY_MIDDLEWARE + 1024 * 1024), jwt: token });
+    expect(r.status).toBe(413);
+    expect(r.json).toMatchObject({ ok: false, error: { kind: "body" } });
+  });
+
+  it("JWT valid + body di atas batas tanpa Content-Length (chunked) → 413 lewat prosesMiddleware", async () => {
+    middlewareAktif = middlewareBaru;
+    const r = await kirim({ file: randomBytes(BATAS_BODY_MIDDLEWARE + 1024 * 1024), jwt: token, chunked: true });
+    expect(r.status).toBe(413);
+    expect(r.json).toMatchObject({ ok: false, error: { kind: "body" } });
+  });
+
   it(
     finalizeDiAwait
       ? "tanpa JWT: 401 baru tiba SETELAH seluruh body terkirim (Next >= 16 meng-await finalize)"

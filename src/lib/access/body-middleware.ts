@@ -1,8 +1,10 @@
 /**
  * KHUSUS SERVER. Menunggu body permintaan habis di middleware SEBELUM handler rute berjalan.
  *
- * Catatan: Next 16.x meng-`await` finalize() sehingga balapan di bawah tidak lagi terjadi; pengurasan
- * dipertahankan sebagai sabuk pengaman, dan guard 413 tetap wajib (body > batas tee terpotong diam-diam).
+ * Catatan: Next 16.x meng-`await` finalize() sehingga balapan di bawah tidak lagi terjadi dan upload
+ * tidak lagi bergantung pada pengurasan ini. Di Next 16 pengurasan hanya berguna untuk pemeriksaan
+ * 413/400 (body > batas tee terpotong diam-diam; Content-Length tidak cocok). Dijaga oleh tes
+ * integrasi lewat prosesMiddleware (JWT valid + body di atas batas).
  * EFEK SAMPING Next 16: karena finalize() di-await, SETIAP permintaan ber-body (juga yang ditolak
  * guard: 401/403/503/413) baru dijawab setelah klien selesai mengirim seluruh body (terukur: 401
  * setelah 1 MB penuh; di Next 15 sudah setelah ±128 KiB). Penolakan dini di sini tidak lagi menghemat

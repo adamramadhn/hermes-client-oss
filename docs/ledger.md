@@ -416,10 +416,10 @@ CAIRN_E2E_URL=http://127.0.0.1:7421 CAIRN_E2E_TOKEN_OWNER=$CAIRN_TOKEN_OWNER \
 
 **Versi Node.** CI menjalankan lint, typecheck, dan tes di **Node 22 dan 26** (matrix di
 `.github/workflows/ci.yml`), sesuai VPS: salinan build (`npm ci`, `npm test`, `npm run build`)
-memakai Node 22, sedangkan service produksi berjalan di Node 26. Node 20 tidak lagi
+memakai Node 22 (minimal **22.12**, syarat vitest 5 / vite 8; `hc-build` menjalankan `npm test` di host build), sedangkan service produksi berjalan di Node 26. Node 20 tidak lagi
 dipakai di mana pun. Bila salah satu versi produksi berganti, ganti matrix-nya juga. Tes lock dengan
-proses sungguhan tetap mengompilasi `lock.ts` ke JavaScript biasa dengan esbuild (bawaan
-vite/vitest), bukan `--experimental-strip-types`, supaya tidak bergantung pada perilaku TypeScript
+proses sungguhan tetap mengompilasi `lock.ts` ke JavaScript biasa dengan esbuild (devDependency
+eksplisit; vite 8 / vitest 5 tidak lagi membawanya), bukan `--experimental-strip-types`, supaya tidak bergantung pada perilaku TypeScript
 bawaan Node yang berbeda antarversi. Memeriksa versi lain secara lokal:
 `npx -p node@26 -- node node_modules/vitest/vitest.mjs run`.
 
