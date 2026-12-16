@@ -1,12 +1,14 @@
 /**
  * Regresi 500 "Response body object should not be disturbed or locked" pada upload
- * (/api/gw/attach, /api/gw/audio/transcribe) di balik middleware Node (Next 15.5.29).
+ * (/api/gw/attach, /api/gw/audio/transcribe) di balik middleware Node.
  *
  * Jalur permintaan direplikasi dengan modul Next ASLI, urutannya sama dengan
  * next-server.js `runMiddleware` (runtime nodejs):
  *   getCloneableBody(IncomingMessage) → adapter(middleware, body: cloneBodyStream())
- *   → finally finalize() TANPA await → (await) → NextRequestAdapter.fromNodeNextRequest
- *   → handler membaca formData.
+ *   → finally finalize() → NextRequestAdapter.fromNodeNextRequest → handler membaca formData.
+ * Next 15.5.x memanggil finalize() TANPA await (balapan: handler bisa membaca body yang
+ * "disturbed"); Next 16.x meng-await-nya (`await requestData.body.finalize()`). Harness
+ * mereplikasi KEDUA perilaku (`finalizeDiAwait`); perilaku aktif = versi Next terpasang.
  * Server HTTP di unix socket (tanpa TCP loopback). Body dikirim bertahap sehingga belum
  * selesai saat middleware kembali (kasus HP: unggahan beberapa MB lebih lama dari guard).
  */
@@ -60,7 +62,14 @@ const middlewareLama = async (r: NextRequest) => {
 };
 const middlewareBaru = (r: NextRequest) => prosesMiddleware(r, deps);
 
-/** Seperti next-server.js runMiddleware (runtime nodejs): finalize() tidak di-await. */
+/**
+ * Next >= 16: next-server.js meng-await finalize() sebelum rute berjalan, jadi body sudah
+ * diganti salinan penuh saat handler membaca. Next 15.x: tidak di-await (balapan).
+ * Ditentukan dari versi Next terpasang agar harness mengikuti perilaku yang sebenarnya.
+ */
+const finalizeDiAwait = Number(req("next/package.json").version.split(".")[0]) >= 16;
+
+/** Seperti next-server.js runMiddleware (runtime nodejs). */
 async function runMiddleware(r: http.IncomingMessage, body: Clonable, signal: AbortSignal) {
   const adaBody = r.method !== "GET" && r.method !== "HEAD";
   try {
@@ -78,7 +87,10 @@ async function runMiddleware(r: http.IncomingMessage, body: Clonable, signal: Ab
       },
     });
   } finally {
-    if (adaBody) body.finalize().catch(() => {});
+    if (adaBody) {
+      if (finalizeDiAwait) await body.finalize();
+      else body.finalize().catch(() => {});
+    }
   }
 }
 
@@ -123,20 +135,20 @@ interface Kirim {
   chunked?: boolean;
 }
 
-/** POST ke /api/gw/attach; `selesaiTulis` = body sudah habis dikirim SEBELUM respons tiba? */
-function kirim(o: Kirim): Promise<{ status: number; json: Record<string, unknown>; selesaiTulis: boolean }> {
+/** POST ke /api/gw/attach; `terkirim`/`total` = byte body yang sudah ditulis klien PADA SAAT respons tiba. */
+function kirim(o: Kirim): Promise<{ status: number; json: Record<string, unknown>; terkirim: number; total: number }> {
   const { tipe, body } = multipart(o.file);
   return new Promise((resolve, reject) => {
-    let selesaiTulis = false;
+    let terkirim = 0;
     const headers: Record<string, string> = { "content-type": tipe };
     if (o.jwt) headers[CF_HEADER] = o.jwt;
     if (!o.chunked) headers["content-length"] = String(body.length);
     const q = http.request({ socketPath: sock, method: "POST", path: "/api/gw/attach", headers }, (res) => {
-      const sudah = selesaiTulis;
+      const sudah = terkirim;
       const parts: Buffer[] = [];
       res.on("data", (c: Buffer) => parts.push(c));
       res.on("end", () =>
-        resolve({ status: res.statusCode ?? 0, json: JSON.parse(Buffer.concat(parts).toString() || "{}"), selesaiTulis: sudah })
+        resolve({ status: res.statusCode ?? 0, json: JSON.parse(Buffer.concat(parts).toString() || "{}"), terkirim: sudah, total: body.length })
       );
     });
     q.on("error", (e: NodeJS.ErrnoException) => (e.code === "EPIPE" || e.code === "ECONNRESET" ? undefined : reject(e)));
@@ -145,12 +157,12 @@ function kirim(o: Kirim): Promise<{ status: number; json: Record<string, unknown
     const tulis = () => {
       if (q.destroyed) return;
       if (i >= body.length) {
-        selesaiTulis = true;
         q.end();
         return;
       }
       const akhir = o.jeda ? i + POTONG : body.length;
       q.write(body.subarray(i, akhir));
+      terkirim = Math.min(akhir, body.length);
       i = akhir;
       setTimeout(tulis, o.jeda ?? 0);
     };
@@ -183,13 +195,24 @@ afterAll(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-describe("upload di balik middleware Node (Next 15.5)", () => {
-  it("SEBELUM perbaikan (guard saja): body yang belum selesai → 500 'disturbed or locked'", async () => {
-    middlewareAktif = middlewareLama;
-    const r = await kirim({ file: randomBytes(600 * 1024), jwt: token, jeda: 5 });
-    expect(r.status).toBe(500);
-    expect(String(r.json.galat)).toMatch(/disturbed or locked/);
-  });
+describe("upload di balik middleware Node", () => {
+  it(
+    finalizeDiAwait
+      ? "guard saja (Next >= 16, finalize di-await): body yang belum selesai tetap utuh"
+      : "SEBELUM perbaikan (guard saja, Next 15): body yang belum selesai → 500 'disturbed or locked'",
+    async () => {
+      middlewareAktif = middlewareLama;
+      const f = randomBytes(600 * 1024);
+      const r = await kirim({ file: f, jwt: token, jeda: 5 });
+      if (finalizeDiAwait) {
+        expect(r.status).toBe(200);
+        expect(r.json).toEqual({ sha: sha(f), size: f.length, sesi: "s1" });
+      } else {
+        expect(r.status).toBe(500);
+        expect(String(r.json.galat)).toMatch(/disturbed or locked/);
+      }
+    }
+  );
 
   it("body lambat (≈HP): handler menerima berkas utuh (sha256 sama)", async () => {
     middlewareAktif = middlewareBaru;
@@ -208,12 +231,33 @@ describe("upload di balik middleware Node (Next 15.5)", () => {
     expect(r.json).toEqual({ sha: sha(g), size: g.length, sesi: "s1" });
   });
 
-  it("tanpa JWT: 401 SEBELUM body selesai dikirim (guard tidak menunggu body)", async () => {
+  it("JWT valid + body di atas batas (Content-Length) → 413 lewat prosesMiddleware", async () => {
     middlewareAktif = middlewareBaru;
-    const r = await kirim({ file: randomBytes(1024 * 1024), jeda: 10 });
-    expect(r.status).toBe(401);
-    expect(r.selesaiTulis).toBe(false);
+    const r = await kirim({ file: randomBytes(BATAS_BODY_MIDDLEWARE + 1024 * 1024), jwt: token });
+    expect(r.status).toBe(413);
+    expect(r.json).toMatchObject({ ok: false, error: { kind: "body" } });
   });
+
+  it("JWT valid + body di atas batas tanpa Content-Length (chunked) → 413 lewat prosesMiddleware", async () => {
+    middlewareAktif = middlewareBaru;
+    const r = await kirim({ file: randomBytes(BATAS_BODY_MIDDLEWARE + 1024 * 1024), jwt: token, chunked: true });
+    expect(r.status).toBe(413);
+    expect(r.json).toMatchObject({ ok: false, error: { kind: "body" } });
+  });
+
+  it(
+    finalizeDiAwait
+      ? "tanpa JWT: 401 baru tiba SETELAH seluruh body terkirim (Next >= 16 meng-await finalize)"
+      : "tanpa JWT: 401 SEBELUM body selesai dikirim (Next 15: guard tidak menunggu body)",
+    async () => {
+      middlewareAktif = middlewareBaru;
+      const r = await kirim({ file: randomBytes(1024 * 1024), jeda: 10 });
+      expect(r.status).toBe(401);
+      // Diukur saat respons tiba (bukan setelah byte terakhir): Next 16 → body penuh; Next 15 → sebagian.
+      if (finalizeDiAwait) expect(r.terkirim).toBe(r.total);
+      else expect(r.terkirim).toBeLessThan(r.total);
+    }
+  );
 });
 
 describe("habiskanBody", () => {

@@ -21,15 +21,22 @@ memanggil `/api/gw/*` langsung dan memerintah Hermes (seneschal `docs/fase-3-ork
   tidak berpengaruh. Hanya JWT yang terverifikasi.
 - Guard hanya membaca header. SSE (`/api/gw/stream`, `/api/gw/stream/speak/[id]`)
   diverifikasi di awal permintaan lalu diteruskan apa adanya.
-- Next menyalin body POST untuk middleware; di atas `experimental.middlewareClientMaxBodySize`
+- Next menyalin body POST untuk middleware; di atas `experimental.proxyClientMaxBodySize`
   body terpotong. Batasnya dinaikkan ke 32 MB di `next.config.ts` (upload terbesar
   `/api/gw/attach` ≤ 25 MB).
 - **Setelah guard lolos**, middleware membaca salinan body sampai habis
-  (`src/lib/access/body-middleware.ts`). Next 15.5.29 memanggil `finalize()` body tanpa `await`;
-  tanpa langkah ini, body yang belum selesai diunggah saat middleware kembali membuat handler
+  (`src/lib/access/body-middleware.ts`). Next 15.5.29 memanggil `finalize()` body tanpa `await`
+  (Next 16.x meng-`await`-nya, jadi balapan itu hilang; di Next 16 langkah ini hanya berguna untuk
+  pemeriksaan 413/400 di bawah, bukan untuk menyelamatkan upload); di 15.5 tanpa langkah ini, body yang belum selesai diunggah saat middleware kembali membuat handler
   gagal **500** `TypeError: Response body object should not be disturbed or locked` (upload
-  gambar/audio dari HP; soal waktu, bukan ukuran). Permintaan yang ditolak guard tidak menunggu
-  body. Body > 32 MB → 413 dari middleware (Content-Length, atau salinan mendekati batas bila
+  gambar/audio dari HP; soal waktu, bukan ukuran). Permintaan yang ditolak guard tidak dibaca body-nya
+  oleh kode kita; di Next 15 ditolak seketika, tetapi **di Next 16 jawaban 401/403/503/413 baru
+  dikirim setelah klien selesai mengirim seluruh body** (`finalize()` di-await; terukur: 401 setelah
+  1 MB penuh, 503 setelah 40 MB penuh pada server hasil build). Di produksi ini ditahan di nginx
+  (**syarat yang harus diverifikasi manual**: `proxy_request_buffering` aktif/bawaan, tidak `off`, dan
+  batas `client_max_body_size`; `scripts/nginx-pwa.py` hanya memeriksa `client_max_body_size`, bukan
+  `proxy_request_buffering`); yang terpapar hanya loopback `:3900`
+  (user lokal host). Body > 32 MB → 413 dari middleware (Content-Length, atau salinan mendekati batas bila
   chunked); Content-Length ≠ body yang diterima → 400. GET/HEAD tidak terpengaruh.
 
 | Hasil | Status | Body `/api/*` |
@@ -212,7 +219,7 @@ Alur deploy rutin: [`deploy-rutin.md`](deploy-rutin.md). Ringkasan konfigurasi a
 - Pemeriksa [`scripts/nginx-pwa.py`](../scripts/nginx-pwa.py) menilai kedua syarat ini dari
   `nginx -T` dengan `include`/`upstream` di-resolve dan semantik pewarisan nginx (jalankan sebelum deploy dan setelah mengubah nginx).
 - nginx `client_max_body_size` 26–32m, ditulis eksplisit di blok server PWA. Middleware membuat
-  Next membuffer body POST (batas `middlewareClientMaxBodySize` 32 MB) **sebelum** autentikasi, jadi
+  Next membuffer body POST (batas `proxyClientMaxBodySize` 32 MB) **sebelum** autentikasi, jadi
   batas nginx adalah pembatas pertama untuk body besar dari luar.
 
 **Pemantauan** (journal service `hermes-pwa`):
