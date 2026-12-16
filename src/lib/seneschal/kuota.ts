@@ -128,6 +128,36 @@ export function langkahForm(
   }
 }
 
+/** Keadaan pelacak fokus form (di luar DOM supaya urutannya bisa diuji tanpa browser). */
+export interface KeadaanFokus {
+  /** Konfirmasi sedang terbuka pada render sebelumnya. */
+  sebelumnya: boolean;
+  /** Konfirmasi baru ditutup; fokus dipulihkan begitu tidak sedang mengirim. */
+  pulihkan: boolean;
+}
+export const FOKUS_AWAL: KeadaanFokus = { sebelumnya: false, pulihkan: false };
+/** Ke mana fokus kembali setelah konfirmasi ditutup. */
+export type TujuanFokus = "input" | "tombol";
+
+/**
+ * Tujuan fokus sesudah konfirmasi ditutup: sesudah "Ya, ubah" (ada permintaan terkirim) fokus ke tombol "Ubah…",
+ * BUKAN ke input angka, supaya keyboard layar Android tidak muncul; hasilnya diumumkan wilayah aria-live.
+ * Batal / penyelarasan otomatis kembali ke input (pengguna memang akan mengetik lagi).
+ */
+export const tujuanFokus = (kirim: number | null): TujuanFokus => (kirim !== null ? "tombol" : "input");
+
+/**
+ * Langkah fokus per render (murni). `fokus`: "grup" = pindah ke grup konfirmasi yang baru muncul; "pulih" = konfirmasi
+ * sudah ditutup dan tidak sedang mengirim, pemanggil memulihkan fokus (hanya bila fokus tak dipindah pengguna ke
+ * tempat lain); null = tidak ada.
+ */
+export function langkahFokus(s: KeadaanFokus, k: { konfirmasi: boolean; mengirim: boolean }): { keadaan: KeadaanFokus; fokus: "grup" | "pulih" | null } {
+  if (k.konfirmasi) return { keadaan: { sebelumnya: true, pulihkan: false }, fokus: s.sebelumnya ? null : "grup" };
+  const pulihkan = s.pulihkan || s.sebelumnya;
+  if (pulihkan && !k.mengirim) return { keadaan: { sebelumnya: false, pulihkan: false }, fokus: "pulih" };
+  return { keadaan: { sebelumnya: false, pulihkan }, fokus: null };
+}
+
 /** Plafon yang dipakai tampilan (form + pengiriman) berasal dari kuota terakhir: satu sumber, `batasAmbang`. */
 export const plafonTampilan = (e: KeadaanKuota | null): number | null => (e ? batasAmbang(e.kuota) : null);
 

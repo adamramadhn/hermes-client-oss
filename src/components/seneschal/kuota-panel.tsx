@@ -9,13 +9,17 @@ import {
   batasAmbang,
   CATATAN_TAK_TERBACA,
   cekAmbang,
+  FOKUS_AWAL,
+  langkahFokus,
   langkahForm,
   penahan,
   persenTeks,
+  tujuanFokus,
   umurBacaan,
   waktuWib,
   type AksiForm,
   type KeadaanKuota,
+  type TujuanFokus,
 } from "@/lib/seneschal/kuota";
 import type { Nada } from "@/lib/seneschal/tampilan";
 
@@ -61,35 +65,43 @@ function FormAmbang({ plafon, ambang, mengirim, onAtur, awal }: { plafon: number
   const salah = nilai.trim() !== "" && !cek.sah ? cek.alasan : null;
   // Konfirmasi hanya tampil bila nilainya masih sah (plafon bisa turun saat polling): form tak pernah terkunci.
   const konfirmasi = form.konfirmasi && cek.sah;
+  const tujuan = useRef<TujuanFokus>("input");
   const jalankan = (a: AksiForm) => {
     const { form: berikut, kirim } = langkahForm(form, a, { plafon, mengirim });
+    tujuan.current = tujuanFokus(kirim);
     setForm(berikut);
     if (kirim !== null) onAtur(kirim);
   };
   useEffect(() => {
+    if (form.konfirmasi && !cek.sah) tujuan.current = "input";
     if (form.konfirmasi && !cek.sah) setForm((f) => langkahForm(f, { tipe: "selaras" }, { plafon, mengirim: false }).form);
   }, [form.konfirmasi, cek.sah, plafon]);
-  // Fokus: ke grup konfirmasi saat muncul; kembali ke input setelah ditutup (Batal / Ya / otomatis) begitu input bisa difokus.
+  // Fokus (urutan di `langkahFokus`, diuji): ke grup konfirmasi saat muncul; setelah ditutup kembali ke input
+  // (Batal / otomatis) atau ke tombol "Ubah…" (sesudah "Ya, ubah": input angka akan memunculkan keyboard layar).
   const formRef = useRef<HTMLFormElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const grupRef = useRef<HTMLDivElement>(null);
-  const sebelumnya = useRef(false);
-  const pulihkan = useRef(false);
+  const tombolRef = useRef<HTMLButtonElement>(null);
+  const fokus = useRef(FOKUS_AWAL);
   useEffect(() => {
-    if (konfirmasi && !sebelumnya.current) grupRef.current?.focus();
-    if (!konfirmasi && sebelumnya.current) pulihkan.current = true;
-    sebelumnya.current = konfirmasi;
-    if (pulihkan.current && !konfirmasi && !mengirim) {
-      pulihkan.current = false;
+    const langkah = langkahFokus(fokus.current, { konfirmasi, mengirim });
+    fokus.current = langkah.keadaan;
+    if (langkah.fokus === "grup") grupRef.current?.focus();
+    if (langkah.fokus === "pulih") {
       const a = document.activeElement;
-      if (!a || a === document.body || formRef.current?.contains(a)) inputRef.current?.focus();
+      if (!a || a === document.body || formRef.current?.contains(a)) {
+        // Tombol nonaktif tak bisa difokus: jatuh ke form (tabIndex -1), tetap tanpa keyboard layar.
+        const tombol = tombolRef.current && !tombolRef.current.disabled ? tombolRef.current : formRef.current;
+        (tujuan.current === "tombol" ? tombol : inputRef.current)?.focus();
+      }
     }
   }, [konfirmasi, mengirim]);
   return (
     <form
       ref={formRef}
+      tabIndex={-1}
       data-testid="kuota-form"
-      className="flex flex-col gap-2 rounded-[12px] bg-surface-2/60 p-3.5"
+      className="flex flex-col gap-2 rounded-[12px] bg-surface-2/60 p-3.5 outline-none"
       onSubmit={(e) => {
         e.preventDefault();
         jalankan({ tipe: "ajukan" });
@@ -117,7 +129,7 @@ function FormAmbang({ plafon, ambang, mengirim, onAtur, awal }: { plafon: number
           className="h-11 w-28 rounded-[10px] border border-border bg-surface-1 px-3 text-[15px] text-text-primary outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
         />
         {!konfirmasi && (
-          <button type="submit" data-testid="kuota-ubah" disabled={!cek.sah || mengirim} className={cn(TOMBOL, "bg-primary text-on-accent")}>
+          <button ref={tombolRef} type="submit" data-testid="kuota-ubah" disabled={!cek.sah || mengirim} className={cn(TOMBOL, "bg-primary text-on-accent")}>
             Ubah…
           </button>
         )}

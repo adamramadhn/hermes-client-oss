@@ -156,6 +156,53 @@ describe("KuotaPanel: form tak terkunci & tata letak 320 px", () => {
   });
 });
 
+/** Tag pembuka elemen ber-data-testid tertentu (atribut SSR React: `disabled=""` bila nonaktif). */
+const tag = (h: string, id: string) => new RegExp(`<(?:button|input)[^>]*data-testid="${id}"[^>]*>`).exec(h)?.[0] ?? null;
+const nonaktif = (h: string, id: string) => {
+  const t = tag(h, id);
+  expect(t, `elemen ${id} harus ada`).not.toBeNull();
+  return /\sdisabled=""/.test(t!);
+};
+
+describe("KuotaPanel: atribut disabled", () => {
+  it("kosong: input aktif, Ubah… nonaktif", () => {
+    const h = html(props());
+    expect(nonaktif(h, "kuota-ambang")).toBe(false);
+    expect(nonaktif(h, "kuota-ubah")).toBe(true);
+  });
+  it("tak sah (di atas plafon / pecahan): Ubah… nonaktif, input tetap aktif", () => {
+    for (const nilai of ["81", "60.5", "0"]) {
+      const h = html(props({}, { awalForm: { nilai, konfirmasi: false } }));
+      expect(nonaktif(h, "kuota-ubah"), nilai).toBe(true);
+      expect(nonaktif(h, "kuota-ambang"), nilai).toBe(false);
+    }
+  });
+  it("sah, tidak mengirim: input dan Ubah… aktif", () => {
+    const h = html(props({}, { awalForm: { nilai: "70", konfirmasi: false } }));
+    expect(nonaktif(h, "kuota-ambang")).toBe(false);
+    expect(nonaktif(h, "kuota-ubah")).toBe(false);
+  });
+  it("sah tetapi sedang mengirim: input dan Ubah… nonaktif", () => {
+    const h = html(props({}, { mengirim: true, awalForm: { nilai: "70", konfirmasi: false } }));
+    expect(nonaktif(h, "kuota-ambang")).toBe(true);
+    expect(nonaktif(h, "kuota-ubah")).toBe(true);
+  });
+  it("konfirmasi terbuka: input nonaktif; Ya dan Batal aktif", () => {
+    const h = html(props({}, { awalForm: { nilai: "70", konfirmasi: true } }));
+    expect(nonaktif(h, "kuota-ambang")).toBe(true);
+    expect(nonaktif(h, "kuota-ya")).toBe(false);
+    expect(nonaktif(h, "kuota-batal")).toBe(false);
+    expect(h).toContain("Ya, ubah");
+  });
+  it("konfirmasi + mengirim: Ya dan Batal nonaktif, label Mengirim…", () => {
+    const h = html(props({}, { mengirim: true, awalForm: { nilai: "70", konfirmasi: true } }));
+    expect(nonaktif(h, "kuota-ya")).toBe(true);
+    expect(nonaktif(h, "kuota-batal")).toBe(true);
+    expect(nonaktif(h, "kuota-ambang")).toBe(true);
+    expect(h).toContain("Mengirim…");
+  });
+});
+
 describe("KuotaPanel: degradasi", () => {
   it("daemon belum mendukung v4: hanya catatan, tanpa form", () => {
     const h = html(props({}, { dukung: false, keadaan: null }));

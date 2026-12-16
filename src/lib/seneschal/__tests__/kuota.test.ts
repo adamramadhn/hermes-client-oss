@@ -7,10 +7,13 @@ import {
   aturDariView,
   batasAmbang,
   cekAmbang,
+  FOKUS_AWAL,
+  langkahFokus,
   langkahForm,
   penahan,
   pesanAmbangOk,
   PESAN_AMBANG_TIDAK_PASTI,
+  tujuanFokus,
   umurBacaan,
   umurTeks,
   waktuWib,
@@ -335,5 +338,137 @@ describe("V1: plafon dari view ke pengiriman", () => {
     expect(await aturDariView(alir, e, 81)).toBe(false);
     expect(await aturDariView(alir, e, 80)).toBe(true);
     expect(log.kirim).toEqual([80]);
+  });
+});
+
+describe("AlirKuota: urutan keluaran dan nomor bacaan saat kirim", () => {
+  /** Satu log berurutan untuk semua keluaran, supaya urutan antar-keluaran ikut diperiksa. */
+  function urutan(o: { baca: () => Promise<HasilApi<KuotaPwa>>; kirim: (a: number) => Promise<HasilApi<KuotaPwa>> }) {
+    const log: string[] = [];
+    const alir = new AlirKuota(
+      { ambilKuota: o.baca, kirimAmbang: o.kirim },
+      {
+        dukung: (b) => log.push(`dukung:${b}`),
+        kuota: (k) => log.push(`kuota:${k.kuota.ambangTersimpan}`),
+        galat: (g) => log.push(`galat:${g ? g.galat : null}`),
+        mengirim: (b) => log.push(`mengirim:${b}`),
+        hasil: (h) => log.push(`hasil:${h ? h.nada : null}`),
+      },
+      () => 5000
+    );
+    return { alir, log };
+  }
+  const baru = { ...K, ambang: 70, ambangTersimpan: 70 };
+
+  it("urutan keluaran sukses: mengirim(true) → hasil(null) → kuota baru → hasil ok → mengirim(false) → bacaan ulang", async () => {
+    const { alir, log } = urutan({ baca: async () => ({ ok: true, data: baru }), kirim: async () => ({ ok: true, data: baru }) });
+    await alir.atur(70, 80);
+    await giliran();
+    expect(log).toEqual([
+      "mengirim:true",
+      "hasil:null",
+      "dukung:true",
+      "kuota:70",
+      "galat:null",
+      "hasil:ok",
+      "mengirim:false",
+      "dukung:true",
+      "kuota:70",
+      "galat:null",
+    ]);
+  });
+
+  it("bacaan yang MULAI saat kirim berjalan dan tiba SESUDAH jawaban kirim (data lama) tidak menimpa ambang baru", async () => {
+    const kirim = tunda<HasilApi<KuotaPwa>>();
+    const bacaan = tunda<HasilApi<KuotaPwa>>();
+    let n = 0;
+    // Bacaan ulang otomatis sesudah sukses sengaja menggantung: hanya penjaga nomor yang boleh menolak bacaan lama.
+    const { alir, log } = urutan({ baca: () => (n++ === 0 ? bacaan.p : new Promise<HasilApi<KuotaPwa>>(() => {})), kirim: () => kirim.p });
+    const a = alir.atur(70, 80);
+    const b = alir.muat(); // dimulai SESUDAH kirim dimulai
+    kirim.selesai({ ok: true, data: baru });
+    await a;
+    bacaan.selesai({ ok: true, data: K }); // data lama (ambang 60) tiba paling akhir
+    await b;
+    await giliran();
+    expect(log.filter((x) => x.startsWith("kuota:"))).not.toContain("kuota:60");
+    expect(log.filter((x) => x.startsWith("kuota:")).at(-1)).toBe("kuota:70");
+  });
+
+  it("bacaan yang mulai saat kirim dan tiba SEBELUM jawaban kirim diterima, lalu jawaban kirim menang", async () => {
+    const kirim = tunda<HasilApi<KuotaPwa>>();
+    const { alir, log } = urutan({ baca: async () => ({ ok: true, data: K }), kirim: () => kirim.p });
+    const a = alir.atur(70, 80);
+    await alir.muat();
+    kirim.selesai({ ok: true, data: baru });
+    await a;
+    await giliran();
+    const kuotas = log.filter((x) => x.startsWith("kuota:"));
+    expect(kuotas.slice(0, 2)).toEqual(["kuota:60", "kuota:70"]);
+  });
+
+  it("jawaban kirim yang tiba lebih lambat dari bacaan ulang berikutnya: bacaan lebih baru tetap menang", async () => {
+    const lama = tunda<HasilApi<KuotaPwa>>();
+    const { alir, log } = urutan({ baca: async () => ({ ok: true, data: baru }), kirim: () => lama.p });
+    const a = alir.atur(70, 80);
+    lama.selesai({ ok: true, data: baru });
+    await a;
+    await alir.muat();
+    expect(log.filter((x) => x.startsWith("kuota:")).every((x) => x === "kuota:70")).toBe(true);
+  });
+});
+
+describe("langkahFokus / tujuanFokus (urutan fokus form ambang)", () => {
+  const jalan = (langkah: { konfirmasi: boolean; mengirim: boolean }[]) => {
+    let s = FOKUS_AWAL;
+    return langkah.map((k) => {
+      const r = langkahFokus(s, k);
+      s = r.keadaan;
+      return r.fokus;
+    });
+  };
+  const T = true;
+  const F = false;
+  it("tanpa konfirmasi tidak pernah memindahkan fokus", () => {
+    expect(jalan([{ konfirmasi: F, mengirim: F }, { konfirmasi: F, mengirim: F }])).toEqual([null, null]);
+    expect(jalan([{ konfirmasi: F, mengirim: T }, { konfirmasi: F, mengirim: F }])).toEqual([null, null]);
+  });
+  it("konfirmasi terbuka: fokus ke grup sekali saja (render ulang tidak mencurinya lagi)", () => {
+    expect(jalan([{ konfirmasi: T, mengirim: F }, { konfirmasi: T, mengirim: F }, { konfirmasi: T, mengirim: T }])).toEqual(["grup", null, null]);
+  });
+  it("Batal: konfirmasi tertutup tanpa kirim → pulih langsung", () => {
+    expect(jalan([{ konfirmasi: T, mengirim: F }, { konfirmasi: F, mengirim: F }, { konfirmasi: F, mengirim: F }])).toEqual(["grup", "pulih", null]);
+  });
+  it("Ya: pulih ditunda selama mengirim, terjadi tepat sekali begitu selesai", () => {
+    expect(
+      jalan([
+        { konfirmasi: T, mengirim: F },
+        { konfirmasi: F, mengirim: T },
+        { konfirmasi: F, mengirim: T },
+        { konfirmasi: F, mengirim: F },
+        { konfirmasi: F, mengirim: F },
+      ])
+    ).toEqual(["grup", null, null, "pulih", null]);
+  });
+  it("konfirmasi dibuka lagi saat pulih masih tertunda: fokus ke grup baru, pulih lama dibatalkan", () => {
+    expect(
+      jalan([
+        { konfirmasi: T, mengirim: F },
+        { konfirmasi: F, mengirim: T },
+        { konfirmasi: T, mengirim: T },
+        { konfirmasi: T, mengirim: F },
+        { konfirmasi: T, mengirim: F },
+      ])
+    ).toEqual(["grup", null, "grup", null, null]);
+  });
+  it("tujuan: sesudah Ya (ada kirim) ke tombol Ubah… (bukan input → tanpa keyboard layar); selain itu ke input", () => {
+    expect(tujuanFokus(70)).toBe("tombol");
+    expect(tujuanFokus(1)).toBe("tombol");
+    expect(tujuanFokus(null)).toBe("input");
+    const ctx = { plafon: 80, mengirim: false };
+    const buka = langkahForm({ nilai: "70", konfirmasi: false }, { tipe: "ajukan" }, ctx);
+    expect(tujuanFokus(buka.kirim)).toBe("input");
+    expect(tujuanFokus(langkahForm(buka.form, { tipe: "batal" }, ctx).kirim)).toBe("input");
+    expect(tujuanFokus(langkahForm(buka.form, { tipe: "ya" }, ctx).kirim)).toBe("tombol");
   });
 });

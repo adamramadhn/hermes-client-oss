@@ -357,3 +357,65 @@ describe("route /api/seneschal/kuota — POST (atur_ambang; perlindungan sama de
     }
   });
 });
+
+describe("route /api/seneschal/kuota — batas body 1 KiB (route.ts sebenarnya)", () => {
+  /** JSON sah `{"ambang":70}` + spasi hingga tepat `byte` byte: hanya ukuran yang berbeda antar kasus. */
+  const bodyUkuran = (byte: number) => `{"ambang":70}`.padEnd(byte, " ");
+  async function denganSocketHilang<T>(f: () => Promise<T>): Promise<T> {
+    const env = process.env.SENESCHAL_PWA_SOCKET;
+    process.env.SENESCHAL_PWA_SOCKET = path.join(os.tmpdir(), "tak-ada-sn-kuota-batas.sock");
+    try {
+      return await f();
+    } finally {
+      if (env === undefined) delete process.env.SENESCHAL_PWA_SOCKET;
+      else process.env.SENESCHAL_PWA_SOCKET = env;
+    }
+  }
+
+  it("tepat 1024 byte lolos pembatas (sampai ke daemon: 503), 1025 byte ditolak 400 INPUT_TIDAK_VALID", async () => {
+    await denganSocketHilang(async () => {
+      expect(bodyUkuran(1024)).toHaveLength(1024);
+      expect((await POST(post(bodyUkuran(1024)))).status).toBe(503);
+      const r = await POST(post(bodyUkuran(1025)));
+      expect(r.status).toBe(400);
+      expect(await r.json()).toMatchObject({ ok: false, galat: "INPUT_TIDAK_VALID" });
+    });
+  });
+
+  it("body besar tanpa Content-Length (aliran) ditolak 400; Content-Length > 1024 ditolak walau isi kecil", async () => {
+    await denganSocketHilang(async () => {
+      const aliran = new Request(`https://${H}/api/seneschal/kuota`, {
+        method: "POST",
+        headers: { host: H, origin: `https://${H}`, "sec-fetch-site": "same-origin", "content-type": "application/json" },
+        body: new ReadableStream({
+          start(c) {
+            c.enqueue(new TextEncoder().encode(bodyUkuran(600)));
+            c.enqueue(new TextEncoder().encode(" ".repeat(600)));
+            c.close();
+          },
+        }),
+        // @ts-expect-error opsi khusus undici untuk body aliran
+        duplex: "half",
+      });
+      expect(aliran.headers.get("content-length")).toBeNull();
+      expect((await POST(aliran)).status).toBe(400);
+      expect((await POST(post({ ambang: 70 }, { "content-length": "1025" }))).status).toBe(400);
+    });
+  });
+
+  it("batas dihitung dalam byte, bukan karakter: 600 karakter 2-byte (1200 byte) ditolak", async () => {
+    await denganSocketHilang(async () => {
+      const body = `{"ambang":70,"x":"${"é".repeat(600)}"}`;
+      expect(body.length).toBeLessThan(1024);
+      expect(new TextEncoder().encode(body).length).toBeGreaterThan(1024);
+      expect((await POST(post(body))).status).toBe(400);
+    });
+  });
+
+  it("body besar ditolak sebelum socket: daemon palsu tidak menerima apa pun", async () => {
+    const d = await daemon(ok(KUOTA));
+    const r = await handleAturAmbang(post(bodyUkuran(1025)), { klien: { path: d.path } });
+    expect(r.status).toBe(400);
+    expect(d.diterima).toEqual([]);
+  });
+});
