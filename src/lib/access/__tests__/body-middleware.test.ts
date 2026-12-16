@@ -1,12 +1,14 @@
 /**
  * Regresi 500 "Response body object should not be disturbed or locked" pada upload
- * (/api/gw/attach, /api/gw/audio/transcribe) di balik middleware Node (Next 15.5.29).
+ * (/api/gw/attach, /api/gw/audio/transcribe) di balik middleware Node.
  *
  * Jalur permintaan direplikasi dengan modul Next ASLI, urutannya sama dengan
  * next-server.js `runMiddleware` (runtime nodejs):
  *   getCloneableBody(IncomingMessage) → adapter(middleware, body: cloneBodyStream())
- *   → finally finalize() TANPA await → (await) → NextRequestAdapter.fromNodeNextRequest
- *   → handler membaca formData.
+ *   → finally finalize() → NextRequestAdapter.fromNodeNextRequest → handler membaca formData.
+ * Next 15.5.x memanggil finalize() TANPA await (balapan: handler bisa membaca body yang
+ * "disturbed"); Next 16.x meng-await-nya (`await requestData.body.finalize()`). Harness
+ * mereplikasi KEDUA perilaku (`finalizeDiAwait`); perilaku aktif = versi Next terpasang.
  * Server HTTP di unix socket (tanpa TCP loopback). Body dikirim bertahap sehingga belum
  * selesai saat middleware kembali (kasus HP: unggahan beberapa MB lebih lama dari guard).
  */
@@ -60,7 +62,14 @@ const middlewareLama = async (r: NextRequest) => {
 };
 const middlewareBaru = (r: NextRequest) => prosesMiddleware(r, deps);
 
-/** Seperti next-server.js runMiddleware (runtime nodejs): finalize() tidak di-await. */
+/**
+ * Next >= 16: next-server.js meng-await finalize() sebelum rute berjalan, jadi body sudah
+ * diganti salinan penuh saat handler membaca. Next 15.x: tidak di-await (balapan).
+ * Ditentukan dari versi Next terpasang agar harness mengikuti perilaku yang sebenarnya.
+ */
+const finalizeDiAwait = Number(req("next/package.json").version.split(".")[0]) >= 16;
+
+/** Seperti next-server.js runMiddleware (runtime nodejs). */
 async function runMiddleware(r: http.IncomingMessage, body: Clonable, signal: AbortSignal) {
   const adaBody = r.method !== "GET" && r.method !== "HEAD";
   try {
@@ -78,7 +87,10 @@ async function runMiddleware(r: http.IncomingMessage, body: Clonable, signal: Ab
       },
     });
   } finally {
-    if (adaBody) body.finalize().catch(() => {});
+    if (adaBody) {
+      if (finalizeDiAwait) await body.finalize();
+      else body.finalize().catch(() => {});
+    }
   }
 }
 
@@ -183,13 +195,24 @@ afterAll(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-describe("upload di balik middleware Node (Next 15.5)", () => {
-  it("SEBELUM perbaikan (guard saja): body yang belum selesai → 500 'disturbed or locked'", async () => {
-    middlewareAktif = middlewareLama;
-    const r = await kirim({ file: randomBytes(600 * 1024), jwt: token, jeda: 5 });
-    expect(r.status).toBe(500);
-    expect(String(r.json.galat)).toMatch(/disturbed or locked/);
-  });
+describe("upload di balik middleware Node", () => {
+  it(
+    finalizeDiAwait
+      ? "guard saja (Next >= 16, finalize di-await): body yang belum selesai tetap utuh"
+      : "SEBELUM perbaikan (guard saja, Next 15): body yang belum selesai → 500 'disturbed or locked'",
+    async () => {
+      middlewareAktif = middlewareLama;
+      const f = randomBytes(600 * 1024);
+      const r = await kirim({ file: f, jwt: token, jeda: 5 });
+      if (finalizeDiAwait) {
+        expect(r.status).toBe(200);
+        expect(r.json).toEqual({ sha: sha(f), size: f.length, sesi: "s1" });
+      } else {
+        expect(r.status).toBe(500);
+        expect(String(r.json.galat)).toMatch(/disturbed or locked/);
+      }
+    }
+  );
 
   it("body lambat (≈HP): handler menerima berkas utuh (sha256 sama)", async () => {
     middlewareAktif = middlewareBaru;

@@ -1,6 +1,9 @@
 /**
  * KHUSUS SERVER. Menunggu body permintaan habis di middleware SEBELUM handler rute berjalan.
  *
+ * Catatan: Next 16.x meng-`await` finalize() sehingga balapan di bawah tidak lagi terjadi; pengurasan
+ * dipertahankan sebagai sabuk pengaman, dan guard 413 tetap wajib (body > batas tee terpotong diam-diam).
+ *
  * Masalah (Next 15.5.29, middleware runtime Node.js, produksi): untuk setiap permintaan ber-body,
  * `next-server.js` men-tee body asli (`getCloneableBody().cloneBodyStream()`, server/body-streams.js):
  * listener `data` dipasang pada IncomingMessage, salinan A diberikan ke middleware, salinan B
@@ -17,13 +20,13 @@
  * Biaya: body sudah disalin penuh oleh Next (salinan B); salinan A hanya dibaca lalu dibuang.
  * Permintaan yang ditolak guard TIDAK dibaca body-nya (penolakan tetap seketika).
  *
- * Di atas batas tee (`middlewareClientMaxBodySize`) Next memotong kedua salinan dan salinan A
+ * Di atas batas tee (`proxyClientMaxBodySize`) Next memotong kedua salinan dan salinan A
  * berakhir SEBELUM body asli: perlombaan yang sama kembali. Karena itu body di atas batas ditolak
  * 413 di sini: lewat Content-Length sebelum membaca, atau (tanpa Content-Length) bila salinan A
  * mendekati batas.
  */
 
-/** Batas tee body Next untuk middleware (next.config.ts `middlewareClientMaxBodySize`). */
+/** Batas tee body Next untuk middleware (next.config.ts `proxyClientMaxBodySize`). */
 export const BATAS_BODY_MIDDLEWARE_MB = 32;
 export const BATAS_BODY_MIDDLEWARE = BATAS_BODY_MIDDLEWARE_MB * 1024 * 1024;
 /** Tanpa Content-Length, salinan yang terpotong berhenti ≤ batas; 1 MiB > potongan chunk mana pun. */
