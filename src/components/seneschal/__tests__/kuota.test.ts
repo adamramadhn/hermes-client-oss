@@ -94,7 +94,7 @@ describe("KuotaPanel: status penahan", () => {
 describe("KuotaPanel: form ambang (aksesibel)", () => {
   it("label terhubung, input bilangan bulat bounded ke plafon, bantuan terhubung", () => {
     const h = html(props());
-    expect(h).toContain('<label for="kuota-ambang"');
+    expect(h).toContain(' for="kuota-ambang"');
     expect(h).toMatch(/id="kuota-ambang"[^>]*type="number"|type="number"[^>]*id="kuota-ambang"/);
     expect(h).toContain('min="1"');
     expect(h).toContain('max="80"');
@@ -153,6 +153,64 @@ describe("KuotaPanel: form tak terkunci & tata letak 320 px", () => {
     expect(pill).toContain("max-w-full");
     expect(pill).not.toMatch(/whitespace-nowrap|(^| )shrink-0/);
     expect(h).toContain("[&amp;&gt;div]:min-w-0");
+  });
+});
+
+/** Tag pembuka elemen ber-data-testid tertentu (atribut SSR React: `disabled=""` bila nonaktif). */
+const tag = (h: string, id: string) => new RegExp(`<(?:button|input)[^>]*data-testid="${id}"[^>]*>`).exec(h)?.[0] ?? null;
+const nonaktif = (h: string, id: string) => {
+  const t = tag(h, id);
+  expect(t, `elemen ${id} harus ada`).not.toBeNull();
+  return /\sdisabled=""/.test(t!);
+};
+
+describe("KuotaPanel: form sebagai cadangan fokus", () => {
+  it("form tabindex -1, bernama (aria-labelledby ke label) dan punya cincin fokus", () => {
+    const h = html(props());
+    const f = /<form[^>]*>/.exec(h)?.[0] ?? "";
+    expect(f).toContain('tabindex="-1"');
+    expect(f).toContain('aria-labelledby="kuota-ambang-label"');
+    expect(f).toContain("focus-visible:ring-2");
+    expect(h).toMatch(/<label id="kuota-ambang-label" for="kuota-ambang"/);
+  });
+});
+
+describe("KuotaPanel: atribut disabled", () => {
+  it("kosong: input aktif, Ubah… nonaktif", () => {
+    const h = html(props());
+    expect(nonaktif(h, "kuota-ambang")).toBe(false);
+    expect(nonaktif(h, "kuota-ubah")).toBe(true);
+  });
+  it("tak sah (di atas plafon / pecahan): Ubah… nonaktif, input tetap aktif", () => {
+    for (const nilai of ["81", "60.5", "0"]) {
+      const h = html(props({}, { awalForm: { nilai, konfirmasi: false } }));
+      expect(nonaktif(h, "kuota-ubah"), nilai).toBe(true);
+      expect(nonaktif(h, "kuota-ambang"), nilai).toBe(false);
+    }
+  });
+  it("sah, tidak mengirim: input dan Ubah… aktif", () => {
+    const h = html(props({}, { awalForm: { nilai: "70", konfirmasi: false } }));
+    expect(nonaktif(h, "kuota-ambang")).toBe(false);
+    expect(nonaktif(h, "kuota-ubah")).toBe(false);
+  });
+  it("sah tetapi sedang mengirim: input dan Ubah… nonaktif", () => {
+    const h = html(props({}, { mengirim: true, awalForm: { nilai: "70", konfirmasi: false } }));
+    expect(nonaktif(h, "kuota-ambang")).toBe(true);
+    expect(nonaktif(h, "kuota-ubah")).toBe(true);
+  });
+  it("konfirmasi terbuka: input nonaktif; Ya dan Batal aktif", () => {
+    const h = html(props({}, { awalForm: { nilai: "70", konfirmasi: true } }));
+    expect(nonaktif(h, "kuota-ambang")).toBe(true);
+    expect(nonaktif(h, "kuota-ya")).toBe(false);
+    expect(nonaktif(h, "kuota-batal")).toBe(false);
+    expect(h).toContain("Ya, ubah");
+  });
+  it("konfirmasi + mengirim: Ya dan Batal nonaktif, label Mengirim…", () => {
+    const h = html(props({}, { mengirim: true, awalForm: { nilai: "70", konfirmasi: true } }));
+    expect(nonaktif(h, "kuota-ya")).toBe(true);
+    expect(nonaktif(h, "kuota-batal")).toBe(true);
+    expect(nonaktif(h, "kuota-ambang")).toBe(true);
+    expect(h).toContain("Mengirim…");
   });
 });
 
